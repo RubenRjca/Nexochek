@@ -1,0 +1,188 @@
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { ArrowDownToLine, ArrowUpRight, BadgeCheck, Bike, Check, ChevronDown, Cloud, Copy, Globe2, ImagePlus, LogOut, Plus, RefreshCcw, Save, ShieldCheck, SlidersHorizontal, Trash2, UserRound, Users, WalletCards } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
+import { useFinance } from '../context/FinanceContext';
+import { SecuritySeal } from '../components/SecuritySeal';
+import { COUNTRIES, REFERRAL_BONUS_DAYS } from '../data/defaults';
+import { formatMoney } from '../lib/format';
+import { supabase } from '../lib/supabase';
+import type { CountryCode, Platform } from '../types';
+
+const cutoffDays = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+const platformColors = ['#3978ff', '#f27b4c', '#34a788', '#8c69e9', '#d44e78', '#1599ad'];
+
+function NumericSettingInput({ value, onCommit, ariaLabel, id, min = 0, precision = 2 }: { value: number; onCommit: (value: number) => void; ariaLabel: string; id?: string; min?: number; precision?: number }) {
+  const [draft, setDraft] = useState(String(value));
+  useEffect(() => setDraft(String(value)), [value]);
+  return <input id={id} aria-label={ariaLabel} inputMode="decimal" value={draft} onChange={(event) => setDraft(event.target.value)} onBlur={() => {
+    const parsed = Number(draft.trim().replace(',', '.'));
+    if (draft.trim() && Number.isFinite(parsed) && parsed >= min) {
+      const factor = 10 ** precision;
+      const normalized = Math.round(parsed * factor) / factor;
+      setDraft(String(normalized));
+      onCommit(normalized);
+    } else setDraft(String(value));
+  }} onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }} />;
+}
+
+export default function SettingsPage() {
+  const { user, updateUser, signOutAll } = useAuth();
+  const navigate = useNavigate();
+  const { data, updateSettings, toggleTheme, exportBackup, resetDemo } = useFinance();
+  const { settings } = data;
+  const [copied, setCopied] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [newPlatform, setNewPlatform] = useState({ name: '', commission: '0' });
+  const [profileName, setProfileName] = useState(user?.name || '');
+  const [avatarMessage, setAvatarMessage] = useState('');
+  const avatarInput = useRef<HTMLInputElement>(null);
+  const [referralCode, setReferralCode] = useState(() => `NEXO-${(user?.id || 'RUTA2026').replace(/[^a-z0-9]/gi, '').slice(-6).toUpperCase() || 'RUTA01'}`);
+  const [referralBonus, setReferralBonus] = useState(REFERRAL_BONUS_DAYS);
+  const [referralCount, setReferralCount] = useState(0);
+  const [planInfo, setPlanInfo] = useState({ name: 'Prueba de demostración', status: 'DEMO', detail: 'Datos locales · sin cobros activos' });
+  const [securityBusy, setSecurityBusy] = useState(false);
+  const [securityMessage, setSecurityMessage] = useState('');
+
+  useEffect(() => setProfileName(user?.name || ''), [user?.name]);
+
+  useEffect(() => {
+    const client = supabase;
+    if (!user || user.isDemo || !client) return;
+    let active = true;
+    const loadAccountDetails = async () => {
+      const [{ data: code }, { count }, { data: profile }, { data: subscription }] = await Promise.all([
+        client.from('referral_codes').select('code,bonus_days').eq('owner_id', user.id).maybeSingle(),
+        client.from('referrals').select('id', { count: 'exact', head: true }).eq('referrer_id', user.id),
+        client.from('profiles').select('plan_status').eq('id', user.id).maybeSingle(),
+        client.from('user_subscriptions').select('status,ends_at,plan_id').eq('user_id', user.id).order('created_at', { ascending: false }).limit(1).maybeSingle(),
+      ]);
+      if (!active) return;
+      if (code?.code) setReferralCode(String(code.code));
+      if (typeof code?.bonus_days === 'number') setReferralBonus(code.bonus_days);
+      setReferralCount(count || 0);
+      const status = String(subscription?.status || profile?.plan_status || 'trial');
+      const labels: Record<string, string> = { active: 'Plan activo', trial: 'Prueba gratuita', expired: 'Plan vencido', paused: 'Plan pausado' };
+      const name = subscription?.plan_id ? String(subscription.plan_id) : status === 'trial' ? 'Prueba gratuita' : 'Acceso inicial';
+      let readableName = name;
+      if (subscription?.plan_id) {
+        const { data: plan } = await client.from('plan_catalog').select('name').eq('id', subscription.plan_id).maybeSingle();
+        if (active && plan?.name) readableName = String(plan.name);
+      }
+      const endsAt = subscription?.ends_at ? new Intl.DateTimeFormat('es', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(String(subscription.ends_at))) : '';
+      if (active) setPlanInfo({ name: readableName, status: labels[status] || status.toUpperCase(), detail: endsAt ? `Acceso hasta ${endsAt}` : 'Estado asociado a tu cuenta' });
+    };
+    void loadAccountDetails();
+    return () => { active = false; };
+  }, [user?.id, user?.isDemo]);
+
+  const updatePlatform = (id: string, patch: Partial<Platform>) => updateSettings({ platforms: settings.platforms.map((platform) => platform.id === id ? { ...platform, ...patch } : platform) });
+  const commitProfileName = () => { if (profileName.trim()) updateUser({ name: profileName.trim() }); };
+  const addPlatform = () => {
+    if (!newPlatform.name.trim()) return;
+    const id = `canal-${crypto.randomUUID?.() || Date.now()}`;
+    const color = platformColors[settings.platforms.length % platformColors.length];
+    const platform: Platform = { id, name: newPlatform.name.trim(), color, commission: Math.min(100, Math.max(0, Number(newPlatform.commission) || 0)), cutoffDay: 0, badge: '✦' };
+    updateSettings({ platforms: [...settings.platforms, platform] });
+    setNewPlatform({ name: '', commission: '0' });
+  };
+
+  const updateCountry = (value: CountryCode) => {
+    const country = COUNTRIES[value];
+    updateSettings({ country: value, currency: country.currency, exchangeRate: country.initialRate });
+    updateUser({ country: value, currency: country.currency });
+  };
+
+  const uploadAvatar = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) { setAvatarMessage('Elige un archivo de imagen.'); return; }
+    if (file.size > 1_500_000) { setAvatarMessage('La imagen debe pesar menos de 1,5 MB.'); return; }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const image = new Image();
+      image.onload = () => {
+        const scale = Math.min(1, 512 / Math.max(image.naturalWidth, image.naturalHeight));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+        const context = canvas.getContext('2d');
+        if (!context) { setAvatarMessage('No pudimos procesar esta imagen.'); return; }
+        context.drawImage(image, 0, 0, canvas.width, canvas.height);
+        let value = canvas.toDataURL('image/webp', 0.8);
+        if (value.length > 600_000) value = canvas.toDataURL('image/jpeg', 0.68);
+        updateSettings({ avatar: value });
+        updateUser({ avatar: value });
+        setAvatarMessage('Foto optimizada y actualizada.');
+      };
+      image.onerror = () => setAvatarMessage('No pudimos leer esta imagen. Prueba con otro archivo.');
+      image.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const uploadPlatformLogo = (id: string, event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file || !file.type.startsWith('image/') || file.size > 600_000) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const image = new Image();
+      image.onload = () => {
+        const scale = Math.min(1, 256 / Math.max(image.naturalWidth, image.naturalHeight));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+        const context = canvas.getContext('2d');
+        if (!context) return;
+        context.drawImage(image, 0, 0, canvas.width, canvas.height);
+        let logoData = canvas.toDataURL('image/webp', 0.8);
+        if (logoData.length > 850_000) logoData = canvas.toDataURL('image/png');
+        if (logoData.length <= 1_000_000) updatePlatform(id, { logoData });
+      };
+      image.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const copyReferral = async () => {
+    const invitation = `${window.location.origin}/registro?ref=${encodeURIComponent(referralCode)}`;
+    try { await navigator.clipboard.writeText(invitation); setCopied(true); window.setTimeout(() => setCopied(false), 1800); }
+    catch { window.prompt('Copia tu enlace de invitación', invitation); }
+  };
+
+  const saveNotice = () => { setSaved(true); window.setTimeout(() => setSaved(false), 2200); };
+  const closeAllSessions = async () => {
+    if (!window.confirm('Se cerrará tu sesión actual y las demás sesiones activas. ¿Continuar?')) return;
+    setSecurityBusy(true);
+    setSecurityMessage('');
+    try {
+      const result = await signOutAll();
+      if (result.error) { setSecurityMessage(result.error); return; }
+      navigate('/login', { replace: true });
+    } catch {
+      setSecurityMessage('No pudimos cerrar las sesiones. Inténtalo de nuevo con conexión.');
+    } finally {
+      setSecurityBusy(false);
+    }
+  };
+
+  return <>
+    <div className="page-heading"><div><div className="date-overline"><span className="date-pulse" />TU PERFIL, TU FORMA DE TRABAJAR</div><h1>Ajustes <span>a tu manera.</span></h1><p>Haz que Nexochek se adapte a tu realidad, no al revés.</p></div><button className="button button-soft" onClick={saveNotice}>{saved ? <Check size={16} /> : <Save size={16} />}{saved ? 'Preferencias guardadas' : 'Guardado automático'}</button></div>
+    <div className="settings-layout"><aside className="settings-toc"><span className="panel-kicker">TU CUENTA</span><a href="#profile"><UserRound size={15} /> Perfil</a><a href="#region"><Globe2 size={15} /> Región y moneda</a><a href="#goals"><SlidersHorizontal size={15} /> Metas y actividad</a><a href="#platforms"><Bike size={15} /> Canales de trabajo</a><a href="#plan"><Users size={15} /> Plan y referidos</a><a href="#backup"><Cloud size={15} /> Respaldo y datos</a><a href="#appearance"><RefreshCcw size={15} /> Apariencia</a></aside><div className="settings-sections">
+      <section className="panel settings-card" id="profile"><div className="settings-section-heading"><div className="settings-section-icon settings-icon-violet"><UserRound size={17} /></div><div><h2>Tu perfil</h2><p>Cómo te mostramos en tu espacio Nexochek.</p></div><span className="settings-lock"><ShieldCheck size={14} /> privado</span></div><div className="profile-settings-row"><button className="profile-avatar-edit" onClick={() => avatarInput.current?.click()} aria-label="Cambiar foto de perfil">{settings.avatar || user?.avatar ? <img src={settings.avatar || user?.avatar} alt="" draggable={false} /> : <span>{user?.name?.slice(0, 1).toUpperCase() || 'N'}</span>}<i><ImagePlus size={13} /></i></button><input ref={avatarInput} type="file" accept="image/*" className="visually-hidden" onChange={uploadAvatar} /><div><input className="profile-name-input" aria-label="Tu nombre de perfil" maxLength={120} value={profileName} onChange={(event) => setProfileName(event.target.value)} onBlur={commitProfileName} onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }} placeholder="Tu nombre de trabajo" /><span>{user?.email || user?.phone || 'Tu información personal se guarda en tu cuenta'}</span>{avatarMessage && <small className="settings-feedback">{avatarMessage}</small>}</div></div><div className="settings-inline-notice"><ShieldCheck size={14} /> No guardamos contraseñas de apps externas ni usamos GPS.</div></section>
+
+      <section className="panel settings-card" id="region"><div className="settings-section-heading"><div className="settings-section-icon settings-icon-blue"><Globe2 size={17} /></div><div><h2>Región y moneda</h2><p>Tu país define la moneda local y la referencia inicial.</p></div></div><div className="settings-form-grid"><div className="field-group"><label htmlFor="settings-country">País</label><select id="settings-country" value={settings.country} onChange={(event) => updateCountry(event.target.value as CountryCode)}>{(Object.entries(COUNTRIES) as [CountryCode, typeof COUNTRIES['VE']][]).map(([code, item]) => <option value={code} key={code}>{item.flag} {item.label}</option>)}</select></div><div className="field-group"><label htmlFor="settings-currency">Moneda de trabajo</label><select id="settings-currency" value={settings.currency} onChange={(event) => { const currency = event.target.value as 'VES' | 'COP' | 'PEN'; updateSettings({ currency }); updateUser({ currency }); }}><option value="VES">VES · Bolívar venezolano</option><option value="COP">COP · Peso colombiano</option><option value="PEN">PEN · Sol peruano</option></select></div></div><div className="exchange-rate-row"><div className="exchange-rate-icon"><RefreshCcw size={17} /></div><div className="exchange-rate-copy"><strong>Tasa de referencia manual</strong><span>1 USD equivale a esta cantidad de {settings.currency}. Puedes actualizarla cuando quieras.</span></div><div className="exchange-input"><span>1 USD =</span><NumericSettingInput ariaLabel="Tasa de cambio local por dólar" min={0.0001} precision={4} value={settings.exchangeRate} onCommit={(exchangeRate) => updateSettings({ exchangeRate })} /><small>{settings.currency}</small></div></div><div className="exchange-footnote"><span><span className="sync-dot" /> Tasa editable, no conectada a un proveedor externo</span><span>Referencia: {formatMoney(settings.exchangeRate, settings.currency)} / USD</span></div></section>
+
+      <section className="panel settings-card" id="goals"><div className="settings-section-heading"><div className="settings-section-icon settings-icon-mint"><SlidersHorizontal size={17} /></div><div><h2>Metas y actividad</h2><p>Define tus objetivos y cómo se organiza tu semana.</p></div></div><div className="settings-form-grid three-settings-cols"><div className="field-group"><label htmlFor="daily-goal">Meta diaria</label><div className="settings-currency-input"><span>{settings.currency}</span><NumericSettingInput id="daily-goal" ariaLabel="Meta diaria" value={settings.dailyGoal} onCommit={(dailyGoal) => updateSettings({ dailyGoal })} /></div></div><div className="field-group"><label htmlFor="weekly-goal">Meta semanal</label><div className="settings-currency-input"><span>{settings.currency}</span><NumericSettingInput id="weekly-goal" ariaLabel="Meta semanal" value={settings.weeklyGoal} onCommit={(weeklyGoal) => updateSettings({ weeklyGoal })} /></div></div><div className="field-group"><label htmlFor="vehicle-type">Vehículo / modalidad</label><select id="vehicle-type" value={settings.vehicleType} onChange={(event) => updateSettings({ vehicleType: event.target.value })}><option>Moto</option><option>Bicicleta</option><option>Carro</option><option>Transporte público</option><option>A pie</option><option>Otro</option></select></div></div><div className="settings-form-grid two-settings-cols"><div className="field-group"><label htmlFor="week-start">Inicio de semana</label><select id="week-start" value={settings.weekStartsOn} onChange={(event) => updateSettings({ weekStartsOn: Number(event.target.value) as 0 | 1 })}><option value="1">Lunes — domingo</option><option value="0">Domingo — sábado</option></select></div><div className="field-group"><label htmlFor="wear-cost">Costo operativo por km <span className="optional-label">opcional</span></label><div className="settings-currency-input"><span>{settings.currency}</span><NumericSettingInput id="wear-cost" ariaLabel="Costo operativo por kilómetro" precision={4} value={settings.wearCostPerKm} onCommit={(wearCostPerKm) => updateSettings({ wearCostPerKm })} /></div></div></div><div className="settings-form-grid two-settings-cols settings-reminder-grid"><div className="field-group"><label htmlFor="vehicle-reminder">Recordatorio del vehículo / actividad <span className="optional-label">opcional</span></label><input id="vehicle-reminder" placeholder="Ej. Cambio de aceite" value={settings.reminder} onChange={(event) => updateSettings({ reminder: event.target.value })} /></div><div className="field-group"><label htmlFor="vehicle-reminder-date">Fecha del recordatorio <span className="optional-label">opcional</span></label><input id="vehicle-reminder-date" type="date" value={settings.reminderDate} onChange={(event) => updateSettings({ reminderDate: event.target.value })} /></div></div><div className="field-hint reminder-help">La fecha aparecerá en tu vista Hoy. No compartimos tus datos con terceros.</div></section>
+
+      <section className="panel settings-card platform-settings" id="platforms"><div className="settings-section-heading"><div className="settings-section-icon settings-icon-coral"><Bike size={17} /></div><div><h2>Canales de trabajo</h2><p>Personaliza nombres, insignias y comisión para calcular tu ganancia real.</p></div><span className="platforms-count">{settings.platforms.length} canales</span></div><div className="platform-config-list">{settings.platforms.map((platform) => <div className="platform-config-row" key={platform.id}><span className="platform-config-badge" style={{ backgroundColor: `${platform.color}18`, color: platform.color }}>{platform.logoData ? <img src={platform.logoData} alt="" draggable={false} /> : platform.badge}</span><div className="platform-config-fields"><div className="platform-main-fields"><input aria-label={`Nombre de ${platform.name}`} value={platform.name} onChange={(event) => updatePlatform(platform.id, { name: event.target.value })} /><label className="color-picker-label" title="Color del canal"><input aria-label={`Color de ${platform.name}`} type="color" value={platform.color} onChange={(event) => updatePlatform(platform.id, { color: event.target.value })} /><span style={{ backgroundColor: platform.color }} /></label><label className="platform-logo-upload" title="Subir insignia"><input type="file" accept="image/*" onChange={(event) => uploadPlatformLogo(platform.id, event)} /><ImagePlus size={14} /></label></div><div className="platform-extra-fields"><label>Comisión <span><NumericSettingInput ariaLabel={`Comisión de ${platform.name}`} precision={3} value={platform.commission} onCommit={(commission) => updatePlatform(platform.id, { commission: Math.min(100, commission) })} /> %</span></label><label>Corte semanal <select aria-label={`Día de corte de ${platform.name}`} value={platform.cutoffDay} onChange={(event) => updatePlatform(platform.id, { cutoffDay: Number(event.target.value) })}>{cutoffDays.map((day, index) => <option key={day} value={index}>{day}</option>)}</select></label><label>Insignia <input aria-label={`Insignia de ${platform.name}`} maxLength={3} value={platform.badge} onChange={(event) => updatePlatform(platform.id, { badge: event.target.value })} /></label></div></div><button className="platform-remove" aria-label={`Quitar canal ${platform.name}`} title={settings.platforms.length <= 1 ? 'Conserva al menos un canal de trabajo' : 'Eliminar canal'} disabled={settings.platforms.length <= 1} onClick={() => updateSettings({ platforms: settings.platforms.filter((item) => item.id !== platform.id) })}><Trash2 size={15} /></button></div>)}</div><div className="add-platform-row"><div className="add-platform-fields"><input aria-label="Nombre del nuevo canal" placeholder="Nombre de la plataforma o canal" value={newPlatform.name} onChange={(event) => setNewPlatform({ ...newPlatform, name: event.target.value })} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); addPlatform(); } }} /><div className="commission-add-input"><input aria-label="Comisión del nuevo canal" inputMode="decimal" placeholder="0" value={newPlatform.commission} onChange={(event) => setNewPlatform({ ...newPlatform, commission: event.target.value })} /><span>%</span></div></div><button className="button button-soft button-small" onClick={addPlatform}><Plus size={15} /> Agregar canal</button></div><div className="platform-help"><ImagePlus size={14} /> Puedes subir insignias personalizadas desde tu dispositivo. No añadimos logos de marcas de terceros por defecto.</div></section>
+
+      <section className="settings-pair"><article className="panel settings-card plan-settings protected-copy" id="plan"><div className="settings-section-heading"><div className="settings-section-icon settings-icon-violet"><WalletCards size={17} /></div><div><h2>Tu plan y referidos</h2><p>Comparte claridad con tu gente.</p></div></div><div className="plan-status-card"><span className="plan-status-mark"><BadgeCheck size={18} /></span><div><strong>{planInfo.name}</strong><span>{planInfo.detail}</span></div><span className="plan-active-pill">{planInfo.status}</span></div><div className="referral-code-card"><div><span>Tu código de invitación</span><strong>{referralCode}</strong></div><button className="icon-button" onClick={copyReferral} aria-label="Copiar enlace de invitación" title={copied ? 'Enlace copiado' : 'Copiar enlace de invitación'}>{copied ? <Check size={16} /> : <Copy size={16} />}</button></div><p className="referral-bonus-note"><Users size={14} /> {referralCount ? `${referralCount} referido${referralCount === 1 ? '' : 's'} vinculado${referralCount === 1 ? '' : 's'}` : 'Comparte tu invitación'} · {referralBonus} días de bonificación configurados.</p><Link className="settings-inline-link" to="/#planes">Ver planes disponibles <ArrowUpRight size={14} /></Link></article>
+        <article className="panel settings-card backup-settings" id="backup"><div className="settings-section-heading"><div className="settings-section-icon settings-icon-blue"><Cloud size={17} /></div><div><h2>Respaldo y datos</h2><p>Una copia de tus registros, en tus manos.</p></div></div><div className="backup-state"><span className="backup-cloud"><Cloud size={17} /></span><div><strong>{user?.isDemo ? 'Modo local activo' : 'Sincronización en la nube'}</strong><span>{user?.isDemo ? 'Esta prueba se guarda en este dispositivo.' : 'Datos asociados a tu cuenta segura.'}</span></div><span className={`backup-indicator${user?.isDemo ? ' backup-local' : ''}`} /></div><button className="button button-outline full-width" onClick={exportBackup}><ArrowDownToLine size={15} /> Descargar copia de seguridad</button>{user?.isDemo && <button className="settings-reset-link" onClick={() => { if (window.confirm('¿Restablecer los movimientos de demostración?')) resetDemo(); }}><RefreshCcw size={13} /> Restablecer datos demo</button>}</article></section>
+
+      <section className="panel settings-card appearance-settings" id="appearance"><div className="settings-section-heading"><div className="settings-section-icon settings-icon-violet"><RefreshCcw size={17} /></div><div><h2>Apariencia</h2><p>Elige un tema que se vea bien de día y de noche.</p></div></div><div className="theme-choice-row"><button className={`theme-choice${data.theme === 'light' ? ' active' : ''}`} onClick={() => data.theme === 'dark' && toggleTheme()}><span className="theme-preview light-preview"><i /><i /><i /></span><span><strong>Claro</strong><small>Vista luminosa</small></span>{data.theme === 'light' && <Check size={16} />}</button><button className={`theme-choice${data.theme === 'dark' ? ' active' : ''}`} onClick={() => data.theme === 'light' && toggleTheme()}><span className="theme-preview dark-preview"><i /><i /><i /></span><span><strong>Oscuro</strong><small>Para poca luz</small></span>{data.theme === 'dark' && <Check size={16} />}</button></div><div className="settings-inline-notice"><Globe2 size={14} /> Nexochek está optimizada para móvil, tablet, laptop, PC y pantallas grandes.</div></section>
+      <SecuritySeal />
+      <div className="settings-security"><ShieldCheck size={15} /><span>La seguridad de cuenta está gestionada por {user?.isDemo ? 'el almacenamiento local de este dispositivo' : 'Supabase Auth y políticas RLS'}.</span><Link to="/privacidad">Privacidad <ChevronDown size={12} /></Link>{!user?.isDemo && <button className="session-revoke-button" type="button" disabled={securityBusy} onClick={closeAllSessions}><LogOut size={13} />{securityBusy ? 'Cerrando…' : 'Cerrar sesiones activas'}</button>}{securityMessage && <span className="security-feedback" role="alert">{securityMessage}</span>}</div>
+    </div></div>
+  </>;
+}

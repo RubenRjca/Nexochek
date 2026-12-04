@@ -1,0 +1,65 @@
+export type CountryCode = 'VE' | 'CO' | 'PE';
+export type CurrencyCode = 'VES' | 'COP' | 'PEN';
+export type ThemeMode = 'light' | 'dark';
+export type MovementType = 'income' | 'expense';
+export type PaymentMethod = 'cash' | 'transfer' | 'digital' | 'delivery';
+export type GoalPeriod = 'daily' | 'weekly';
+
+export interface Platform {
+  id: string;
+  name: string;
+  color: string;
+  commission: number;
+  cutoffDay: number;
+  badge: string;
+  logoData?: string;
+}
+
+export interface Movement {
+  id: string;
+  type: MovementType;
+  amount: number;
+  tip: number;
+  platformId: string;
+  paymentMethod: PaymentMethod;
+  category?: string;
+  km?: number;
+  note?: string;
+  createdAt: string;
+  commissionRate?: number;
+  exchangeRate?: number;
+}
+
+export interface UserSettings {
+  country: CountryCode;
+  currency: CurrencyCode;
+  exchangeRate: number;
+  dailyGoal: number;
+  weeklyGoal: number;
+  weekStartsOn: 0 | 1;
+  vehicleType: string;
+  wearCostPerKm: number;
+  platforms: Platform[];
+  avatar?: string;
+  reminder: string;
+  reminderDate: string;
+}
+
+export interface FinanceData {
+  movements: Movement[];
+  settings: UserSettings;
+  theme: ThemeMode;
+  pendingSyncIds: string[];
+  pendingDeleteIds: string[];
+}
+
+export interface AppUser {
+  id: string;
+  name: string;
+  email?: string;
+  phone?: string;
+  country: CountryCode;
+  currency: CurrencyCode;
+  avatar?: string;
+  isDemo?: boolean;
+}
