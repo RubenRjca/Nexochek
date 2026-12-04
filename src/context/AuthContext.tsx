@@ -54,7 +54,7 @@ interface AuthContextValue {
   refreshTrial: () => void;
   signIn: (identifier: string, password: string, captchaToken?: string) => Promise<AuthResult>;
   signInWithGoogle: (country?: CountryCode) => Promise<AuthResult>;
-  signUp: (details: { name: string; identifier: string; password: string; country: CountryCode; referralCode?: string; captchaToken?: string; phoneChannel?: 'sms' | 'whatsapp' }) => Promise<AuthResult>;
+  signUp: (details: { name: string; identifier: string; password: string; country: CountryCode; referralCode?: string; captchaToken?: string }) => Promise<AuthResult>;
   enterDemo: () => void;
   signOut: () => Promise<void>;
   signOutAll: () => Promise<AuthResult>;
@@ -390,11 +390,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signIn = async (identifier: string, password: string, captchaToken?: string): Promise<AuthResult> => {
+    const normalized = identifier.trim();
+    if (!normalized.includes('@') || !password) return { error: 'Completa tu correo electrónico y tu contraseña.' };
+
     const client = supabase;
     if (client) {
-      const normalized = identifier.trim();
-      const credentials = normalized.includes('@') ? { email: normalized, password } : { phone: normalized, password };
-      const { data, error } = await client.auth.signInWithPassword({ ...credentials, options: captchaToken ? { captchaToken } : undefined });
+      const { data, error } = await client.auth.signInWithPassword({ email: normalized, password, options: captchaToken ? { captchaToken } : undefined });
       if (error) return { error: error.message };
       if (data.session) {
         const activation = await activateSession(data.session);
@@ -403,17 +404,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       return { error: 'No se recibió una sesión de acceso válida. Completa la verificación de tu cuenta e inténtalo de nuevo.' };
     }
-    if (!identifier.trim() || !password) return { error: 'Completa tu correo o teléfono y tu contraseña.' };
-    const normalized = identifier.trim();
+
     const localId = localUserId(normalized);
     const previous = readLocalUser();
     const isSameUser = previous?.id === localId;
-    const isEmail = normalized.includes('@');
     const localUser: AppUser = {
       id: localId,
-      name: isSameUser ? previous.name : (isEmail ? normalized.split('@')[0] : 'Mi cuenta'),
-      email: isEmail ? normalized : undefined,
-      phone: isEmail ? undefined : normalized,
+      name: isSameUser ? previous.name : normalized.split('@')[0],
+      email: normalized,
       country: isSameUser ? previous.country : 'VE',
       currency: isSameUser ? previous.currency : 'VES',
       isDemo: true,
@@ -447,35 +445,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const signUp = async ({ name, identifier, password, country, referralCode, captchaToken, phoneChannel = 'sms' }: { name: string; identifier: string; password: string; country: CountryCode; referralCode?: string; captchaToken?: string; phoneChannel?: 'sms' | 'whatsapp' }): Promise<AuthResult> => {
-    if (!name.trim() || !identifier.trim() || password.length < 8) return { error: 'Revisa tus datos. La contraseña debe tener al menos 8 caracteres.' };
+  const signUp = async ({ name, identifier, password, country, referralCode, captchaToken }: { name: string; identifier: string; password: string; country: CountryCode; referralCode?: string; captchaToken?: string }): Promise<AuthResult> => {
+    const normalized = identifier.trim();
+    if (!name.trim() || !normalized.includes('@') || password.length < 8) return { error: 'Ingresa tu correo electrónico y una contraseña de al menos 8 caracteres.' };
     getDeviceId();
     const client = supabase;
     if (client) {
-      const normalized = identifier.trim();
-      const credentials = normalized.includes('@')
-        ? { email: normalized, password }
-        : { phone: normalized, password };
       const { data, error } = await client.auth.signUp({
-        ...credentials,
+        email: normalized,
+        password,
         options: {
           data: { full_name: name, country, referral_code: referralCode?.trim().toUpperCase().slice(0, 17) || null },
           emailRedirectTo: `${window.location.origin}/bienvenida`,
           ...(captchaToken ? { captchaToken } : {}),
-          ...('phone' in credentials ? { channel: phoneChannel } : {}),
         },
       });
       if (error) return { error: error.message };
-      if (!data.session) return { confirmationRequired: true, message: 'Te enviamos un enlace o código para confirmar tu cuenta.' };
+      if (!data.session) return { confirmationRequired: true, message: 'Te enviamos un enlace para confirmar tu correo.' };
       const activation = await activateSession(data.session);
       if (!activation.active) return { error: activation.error || SESSION_VALIDATION_ERROR };
       return { message: 'Tu cuenta está lista.' };
     }
     const localUser: AppUser = {
-      id: localUserId(identifier),
+      id: localUserId(normalized),
       name: name.trim(),
-      email: identifier.includes('@') ? identifier.trim() : undefined,
-      phone: identifier.includes('@') ? undefined : identifier.trim(),
+      email: normalized,
       country,
       currency: COUNTRIES[country].currency,
       isDemo: true,

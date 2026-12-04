@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Activity, CalendarDays, ChevronDown, CircleHelp, Clock3, Home, LogOut, Menu, Settings2, ShieldCheck, X, Zap } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Activity, CalendarDays, ChevronDown, CircleHelp, Clock3, Home, LogOut, Menu, Settings2, Share2, ShieldCheck, X, Zap } from 'lucide-react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Brand } from './Brand';
 import { ThemeToggle } from './ThemeToggle';
@@ -9,6 +9,37 @@ import { QuickWindow, type QuickWindowMode } from './QuickWindow';
 import { useAuth } from '../context/AuthContext';
 import { useFinance } from '../context/FinanceContext';
 import { COUNTRIES } from '../data/defaults';
+import { supabase } from '../lib/supabase';
+
+const APP_SHARE_ORIGIN = 'https://nexochek.vercel.app';
+
+async function copyTextToClipboard(value: string) {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(value);
+      return;
+    }
+  } catch {
+    // Try the legacy clipboard API in browsers that block Clipboard.writeText.
+  }
+
+  const temporaryInput = document.createElement('textarea');
+  temporaryInput.value = value;
+  temporaryInput.setAttribute('readonly', '');
+  temporaryInput.style.position = 'fixed';
+  temporaryInput.style.opacity = '0';
+  temporaryInput.style.pointerEvents = 'none';
+  document.body.appendChild(temporaryInput);
+  let copied = false;
+  try {
+    temporaryInput.select();
+    temporaryInput.setSelectionRange(0, value.length);
+    copied = document.execCommand('copy');
+  } finally {
+    temporaryInput.remove();
+  }
+  if (!copied) throw new Error('No se pudo copiar el enlace.');
+}
 
 const navItems = [
   { to: '/app', label: 'Hoy', icon: Home, end: true },
@@ -24,6 +55,10 @@ export function AppShell() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const [quickMode, setQuickMode] = useState<QuickWindowMode>('closed');
+  const [referralCode, setReferralCode] = useState<string | null>(null);
+  const [referralCodeLoading, setReferralCodeLoading] = useState(true);
+  const [shareFeedback, setShareFeedback] = useState('');
+  const shareFeedbackTimer = useRef<number | undefined>(undefined);
   const navigate = useNavigate();
   const region = COUNTRIES[data.settings.country];
   const quickCaptureActive = quickMode === 'floating';
@@ -40,6 +75,77 @@ export function AppShell() {
     };
   }, [quickCaptureActive]);
 
+  useEffect(() => {
+    const client = supabase;
+    if (!user || user.isDemo || !client) {
+      setReferralCode(null);
+      setReferralCodeLoading(false);
+      return;
+    }
+
+    let active = true;
+    setReferralCodeLoading(true);
+    void (async () => {
+      try {
+        const { data: code, error } = await client.from('referral_codes').select('code').eq('owner_id', user.id).maybeSingle();
+        if (active) setReferralCode(!error && typeof code?.code === 'string' ? code.code : null);
+      } catch {
+        if (active) setReferralCode(null);
+      } finally {
+        if (active) setReferralCodeLoading(false);
+      }
+    })();
+
+    return () => { active = false; };
+  }, [user?.id, user?.isDemo]);
+
+  useEffect(() => () => {
+    if (shareFeedbackTimer.current) window.clearTimeout(shareFeedbackTimer.current);
+  }, []);
+
+  const showShareFeedback = (message: string) => {
+    if (shareFeedbackTimer.current) window.clearTimeout(shareFeedbackTimer.current);
+    setShareFeedback(message);
+    shareFeedbackTimer.current = window.setTimeout(() => {
+      setShareFeedback('');
+      shareFeedbackTimer.current = undefined;
+    }, 2200);
+  };
+
+  const shareApp = async () => {
+    const invitation = new URL('/registro', APP_SHARE_ORIGIN);
+    if (referralCode) invitation.searchParams.set('ref', referralCode);
+    const url = invitation.toString();
+    setMenuOpen(false);
+
+    if (typeof navigator.share !== 'function') {
+      try {
+        await copyTextToClipboard(url);
+        showShareFeedback('Enlace copiado');
+      } catch {
+        showShareFeedback('No se pudo copiar el enlace');
+      }
+      return;
+    }
+
+    try {
+      await navigator.share({
+        title: 'Nexochek',
+        text: 'Te comparto Nexochek para llevar tus ingresos y gastos con claridad.',
+        url,
+      });
+      showShareFeedback('Enlace compartido');
+    } catch (error) {
+      if (error instanceof Error && error.name === 'AbortError') return;
+      try {
+        await copyTextToClipboard(url);
+        showShareFeedback('Enlace copiado');
+      } catch {
+        showShareFeedback('No se pudo copiar el enlace');
+      }
+    }
+  };
+
   const leave = async () => {
     await signOut();
     navigate('/');
@@ -52,6 +158,7 @@ export function AppShell() {
         <div className="workspace-label">TU ESPACIO DE TRABAJO</div>
         <nav className="sidebar-nav" aria-label="Navegación de la app">
           {navItems.map(({ to, label, icon: Icon, end }) => <NavLink key={to} to={to} end={end} onClick={() => setMenuOpen(false)} className={({ isActive }) => `sidebar-link${isActive ? ' active' : ''}`}><Icon size={18} strokeWidth={1.9} /><span>{label}</span>{label === 'Hoy' && <span className="nav-live-dot" />}</NavLink>)}
+          <button className="sidebar-link sidebar-share-button" type="button" aria-label="Compartir app" disabled={referralCodeLoading} onClick={() => { void shareApp(); }}><Share2 size={18} strokeWidth={1.9} /><span>Compartir app</span></button>
         </nav>
         <div className="sidebar-grow" />
         <div className="sidebar-tip"><div className="tip-icon"><Activity size={17} /></div><strong>Un día a la vez.</strong><p>Un registro pequeño hoy te da claridad mañana.</p></div>
@@ -73,6 +180,7 @@ export function AppShell() {
         {navItems.map(({ to, label, icon: Icon, end }) => <NavLink key={to} to={to} end={end} className={({ isActive }) => `mobile-nav-item${isActive ? ' active' : ''}`}><Icon size={18} /><span>{label}</span></NavLink>)}
       </nav>
       <QuickWindow mode={quickMode} onModeChange={setQuickMode} />
+      {shareFeedback && <div className="app-share-toast" role="status" aria-live="polite">{shareFeedback}</div>}
       <HelpAssistant />
       {menuOpen && <div className="mobile-only-help"><CircleHelp size={14} /> Centro de ayuda</div>}
       <span className="sr-only" aria-live="polite">{menuOpen ? 'Menú abierto' : ''}</span>

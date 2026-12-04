@@ -17,9 +17,18 @@ interface EdgeDragState {
   moved: boolean;
 }
 
+function availableViewportHeight() {
+  if (typeof window === 'undefined') return 800;
+  return Math.max(1, window.visualViewport?.height || window.innerHeight);
+}
+
+function clampEdgePosition(top: number) {
+  const maximum = Math.max(58, availableViewportHeight() - 92);
+  return Math.max(58, Math.min(maximum, top));
+}
+
 function initialEdgePosition() {
-  if (typeof window === 'undefined') return 96;
-  return Math.max(64, Math.min(window.innerHeight - 92, window.innerHeight * 0.42));
+  return clampEdgePosition(Math.max(64, availableViewportHeight() * 0.42));
 }
 
 function quickCountryColor(country: 'VE' | 'CO' | 'PE') {
@@ -64,9 +73,14 @@ export function QuickWindow({ mode, onModeChange }: { mode: QuickWindowMode; onM
   }, [data.settings.country, paymentMethod]);
 
   useEffect(() => {
-    const onResize = () => setEdgeTop((current) => Math.max(58, Math.min(window.innerHeight - 92, current)));
+    const viewport = window.visualViewport;
+    const onResize = () => setEdgeTop((current) => clampEdgePosition(current));
     window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
+    viewport?.addEventListener('resize', onResize);
+    return () => {
+      window.removeEventListener('resize', onResize);
+      viewport?.removeEventListener('resize', onResize);
+    };
   }, []);
 
   useEffect(() => () => {
@@ -101,7 +115,7 @@ export function QuickWindow({ mode, onModeChange }: { mode: QuickWindowMode; onM
     if (!current || current.pointerId !== event.pointerId) return;
     const deltaY = event.clientY - current.startY;
     if (Math.abs(deltaY) > 5) current.moved = true;
-    setEdgeTop(Math.max(58, Math.min(window.innerHeight - 92, current.originY + deltaY)));
+    setEdgeTop(clampEdgePosition(current.originY + deltaY));
   };
 
   const endEdgeDrag = (event: ReactPointerEvent<HTMLButtonElement>) => {

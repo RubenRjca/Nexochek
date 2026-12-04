@@ -59,23 +59,24 @@ export default function TodayPage() {
       <div><div className="date-overline"><span className="date-pulse" />{formatLongDate(today)}</div><h1>{greeting()}, <span>{user?.name?.split(' ')[0] || 'qué bueno verte'}</span></h1><p>{todayMovements.length ? `${todayMovements.length} movimientos en tu jornada.` : 'Tu jornada está lista para comenzar.'}</p></div>
     </div>
 
-    <section className="today-overview today-overview-clean" aria-label="Totales de hoy">
-      <article className="net-card"><div className="net-card-bg-orb" /><div className="net-card-top"><div><span className="card-eyebrow light-eyebrow"><span className="card-eyebrow-dot" /> GANANCIA LIBRE DE HOY</span><div className="net-amount">{formatMoney(summary.net, data.settings.currency)}</div><span className="net-card-note">{region.flag} {data.settings.currency} <span>·</span> ingresos + propinas − gastos − comisiones</span></div><div className="net-symbol"><WalletCards size={24} /></div></div><div className="net-card-bottom"><div className="net-stat"><span>Después de comisiones y gastos</span><strong>{summary.incomeCount} {summary.incomeCount === 1 ? 'servicio' : 'servicios'}</strong></div></div><div className="net-card-decoration" aria-hidden="true"><i /><i /><i /><i /><i /><i /><i /></div></article>
-      <div className="overview-side overview-side-clean">
-        <article className="overview-stat"><div className="overview-stat-icon stat-indigo"><ArrowDownLeft size={17} /></div><div><span>Ingresos + propinas</span><strong>{formatMoney(summary.gross + summary.tips, data.settings.currency)}</strong></div></article>
-        <article className="overview-stat"><div className="overview-stat-icon stat-coral"><ArrowUpRight size={17} /></div><div><span>Gastos anotados</span><strong>{formatMoney(summary.expenses, data.settings.currency)}</strong></div></article>
-        <article className="overview-stat"><div className="overview-stat-icon stat-mint"><Banknote size={17} /></div><div><span>Ingreso en efectivo</span><strong>{formatMoney(summary.cashIncome, data.settings.currency)}</strong></div></article>
-        <article className="overview-stat"><div className="overview-stat-icon stat-indigo"><CreditCard size={17} /></div><div><span>Ingreso digital</span><strong>{formatMoney(summary.digitalIncome, data.settings.currency)}</strong></div></article>
-      </div>
-    </section>
-
     <section className="panel quick-company-panel" aria-label="Empresas y registro rápido">
       <div className="panel-heading"><div><span className="panel-kicker">TUS EMPRESAS</span><h2>Acceso rápido</h2></div><Link className="panel-action" to="/app/settings#platforms">Editar favoritos <ArrowRight size={14} /></Link></div>
       {favorites.length ? <div className="favorite-platforms" aria-label="Empresas favoritas">{favorites.map((platform) => <button className="favorite-platform-button" key={platform.id} type="button" style={{ '--favorite-color': platform.color } as CSSProperties} onClick={() => openForm('income', platform.id)}><span className="favorite-platform-badge">{platform.badge}</span><span>{platform.name}</span><Plus size={14} /></button>)}</div> : <div className="favorites-empty">Fija tus empresas frecuentes con la estrella en Ajustes para tenerlas aquí.<Link to="/app/settings#platforms">Configurar favoritos <ArrowRight size={13} /></Link></div>}
       <div className="company-selector-row"><label className="company-selector-label"><Bike size={16} /><span className="sr-only">Seleccionar empresa o servicio</span><select aria-label="Empresa o servicio" value={selectedPlatformId} onChange={(event) => setSelectedPlatformId(event.target.value)}>{data.settings.platforms.map((platform) => <option key={platform.id} value={platform.id}>{platform.name}</option>)}</select></label><button className="button button-primary company-register-button" type="button" onClick={() => openForm('income', selectedPlatformId)}><Plus size={16} /> Registrar movimiento</button></div>
     </section>
 
+    <section className="today-net-section" aria-label="Ganancia libre de hoy">
+      <article className="net-card"><div className="net-card-bg-orb" /><div className="net-card-top"><div><span className="card-eyebrow light-eyebrow"><span className="card-eyebrow-dot" /> GANANCIA LIBRE DE HOY</span><div className="net-amount">{formatMoney(summary.net, data.settings.currency)}</div><span className="net-card-note">{region.flag} {data.settings.currency} <span>·</span> ingresos + propinas − gastos − comisiones</span></div><div className="net-symbol"><WalletCards size={24} /></div></div><div className="net-card-bottom"><div className="net-stat"><span>Después de comisiones y gastos</span><strong>{summary.incomeCount} {summary.incomeCount === 1 ? 'servicio' : 'servicios'}</strong></div></div><div className="net-card-decoration" aria-hidden="true"><i /><i /><i /><i /><i /><i /><i /></div></article>
+    </section>
+
     <section className="panel activity-panel today-activity-panel"><div className="panel-heading"><div><span className="panel-kicker">HOY · {todayMovements.length} {todayMovements.length === 1 ? 'MOVIMIENTO' : 'MOVIMIENTOS'}</span><h2>Actividad de hoy</h2></div><Link className="panel-action" to="/app/history">Ver historial <ArrowRight size={14} /></Link></div><MovementList movements={todayMovements} settings={data.settings} onEdit={editMovement} onRemove={removeMovement} /></section>
+
+    <section className="overview-side overview-side-clean today-financial-summary" aria-label="Ingresos y gastos de hoy">
+      <article className="overview-stat"><div className="overview-stat-icon stat-indigo"><CreditCard size={17} /></div><div><span>Ingreso digital</span><strong>{formatMoney(summary.digitalIncome, data.settings.currency)}</strong></div></article>
+      <article className="overview-stat"><div className="overview-stat-icon stat-mint"><Banknote size={17} /></div><div><span>Ingreso en efectivo</span><strong>{formatMoney(summary.cashIncome, data.settings.currency)}</strong></div></article>
+      <article className="overview-stat"><div className="overview-stat-icon stat-indigo"><ArrowDownLeft size={17} /></div><div><span>Ingresos + propinas</span><strong>{formatMoney(summary.gross + summary.tips, data.settings.currency)}</strong></div></article>
+      <article className="overview-stat"><div className="overview-stat-icon stat-coral"><ArrowUpRight size={17} /></div><div><span>Gastos anotados</span><strong>{formatMoney(summary.expenses, data.settings.currency)}</strong></div></article>
+    </section>
 
     {movementOpen && <MovementForm onClose={closeForm} onSave={save} settings={data.settings} initialType={initialType} initialPlatformId={initialPlatformId} initialMovement={editingMovement} />}
   </>;
