@@ -32,7 +32,7 @@ export const plans = [
   { id: 'year', name: 'A tu ritmo', duration: '365 días', price: 15, description: 'Un año completo de claridad financiera.', featured: false, unit: 'por año' },
 ] as const;
 
-export const FREE_TRIAL_DAYS = 14;
+export const FREE_TRIAL_DAYS = 30;
 export const REFERRAL_BONUS_DAYS = 7;
 
 export function emptyFinanceData(country: CountryCode = 'VE', withSamples = false): FinanceData {

@@ -13,14 +13,20 @@ import { AppShell } from './components/AppShell';
 import { useAuth } from './context/AuthContext';
 import { Brand } from './components/Brand';
 import { ContentProtection } from './components/ContentProtection';
+import { TrialAccessGate } from './components/TrialAccessGate';
+import WelcomePage from './pages/WelcomePage';
 
 function ProtectedRoute() {
-  const { user, loading } = useAuth();
+  const { user, loading, isConfigured, trial, trialLoading, trialError } = useAuth();
   const location = useLocation();
   if (loading) return <div className="auth-loading"><Brand /><div className="loading-orbit" /><p>Preparando tu espacio privado…</p></div>;
   if (!user) {
     const next = `${location.pathname}${location.search}${location.hash}`;
     return <Navigate to={`/login?next=${encodeURIComponent(next)}`} replace />;
+  }
+  if (isConfigured && !user.isDemo) {
+    if (trialLoading || (!trial && !trialError)) return <div className="auth-loading"><Brand /><div className="loading-orbit" /><p>Verificando tu acceso…</p></div>;
+    if (trialError || !trial || (trial.status !== 'active' && trial.status !== 'paid')) return <TrialAccessGate error={trialError || undefined} />;
   }
   return <Outlet />;
 }
@@ -40,6 +46,7 @@ export default function App() {
     <Route path="/" element={<LandingPage />} />
     <Route path="/login" element={<AuthPage mode="login" />} />
     <Route path="/registro" element={<AuthPage mode="register" />} />
+    <Route path="/bienvenida" element={<WelcomePage />} />
     <Route path="/terminos" element={<LegalPage />} />
     <Route path="/privacidad" element={<LegalPage />} />
     <Route element={<ProtectedRoute />}>

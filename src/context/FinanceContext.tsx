@@ -5,6 +5,15 @@ import { supabase } from '../lib/supabase';
 import type { FinanceData, Movement, MovementType, PaymentMethod, ThemeMode, UserSettings } from '../types';
 
 const STORAGE_PREFIX = 'nexochek.finance.';
+const PUBLIC_THEME_KEY = 'nexochek.public-theme.v1';
+
+function readPublicTheme(): ThemeMode {
+  try {
+    return localStorage.getItem(PUBLIC_THEME_KEY) === 'light' ? 'light' : 'dark';
+  } catch {
+    return 'dark';
+  }
+}
 
 interface MovementInput {
   type: MovementType;
@@ -114,7 +123,7 @@ function movementPayload(movement: Movement, fallbackRate: number) {
 
 export function FinanceProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
-  const [data, setData] = useState<FinanceData>(() => emptyFinanceData());
+  const [data, setData] = useState<FinanceData>(() => ({ ...emptyFinanceData(), theme: readPublicTheme() }));
   const [dataOwnerId, setDataOwnerId] = useState<string | undefined>();
   const [hydrated, setHydrated] = useState(false);
   const [online, setOnline] = useState(() => typeof navigator === 'undefined' || navigator.onLine);
@@ -134,7 +143,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     setRemoteReadyId(undefined);
     if (!user) {
-      setData(emptyFinanceData());
+      setData({ ...emptyFinanceData(), theme: readPublicTheme() });
       setDataOwnerId(undefined);
       setHydrated(false);
       return;
@@ -205,13 +214,19 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   }, [user?.id, user?.isDemo]);
 
   useEffect(() => {
+    document.documentElement.dataset.theme = data.theme;
+    const themeColor = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+    if (themeColor) themeColor.content = data.theme === 'dark' ? '#0d1322' : '#f5f6fa';
+    try { localStorage.setItem(PUBLIC_THEME_KEY, data.theme); } catch { /* theme remains active in memory */ }
+  }, [data.theme]);
+
+  useEffect(() => {
     if (!user || !hydrated || dataOwnerId !== user.id) return;
     try {
       localStorage.setItem(storageKey(user.id), JSON.stringify(data));
     } catch {
       // Keep the live session usable even if device storage is full.
     }
-    document.documentElement.dataset.theme = data.theme;
   }, [data, dataOwnerId, hydrated, user?.id]);
 
   useEffect(() => {

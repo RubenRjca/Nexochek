@@ -1,16 +1,29 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { AppUser, CountryCode, CurrencyCode } from '../types';
 import { COUNTRIES } from '../data/defaults';
+import { getDeviceId } from '../lib/deviceId';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 
 const SESSION_KEY = 'nexochek.local-session';
+
+export type DeviceTrialStatus = 'active' | 'paid' | 'expired' | 'used';
+export interface DeviceTrial {
+  status: DeviceTrialStatus;
+  startedAt: string | null;
+  expiresAt: string | null;
+}
 
 type AuthResult = { error?: string; message?: string; confirmationRequired?: boolean };
 interface AuthContextValue {
   user: AppUser | null;
   loading: boolean;
   isConfigured: boolean;
+  trial: DeviceTrial | null;
+  trialLoading: boolean;
+  trialError: string | null;
+  refreshTrial: () => void;
   signIn: (identifier: string, password: string, captchaToken?: string) => Promise<AuthResult>;
+  signInWithGoogle: (redirectTo: string) => Promise<AuthResult>;
   signUp: (details: { name: string; identifier: string; password: string; country: CountryCode; referralCode?: string; captchaToken?: string; phoneChannel?: 'sms' | 'whatsapp' }) => Promise<AuthResult>;
   enterDemo: () => void;
   signOut: () => Promise<void>;
@@ -43,6 +56,17 @@ function userFromSupabase(raw: { id: string; email?: string; phone?: string; use
   };
 }
 
+function deviceTrialFromRpc(value: unknown): DeviceTrial | null {
+  const payload = Array.isArray(value) ? value[0] : value;
+  if (!payload || typeof payload !== 'object') return null;
+  const record = payload as Record<string, unknown>;
+  const status = record.status;
+  if (status !== 'active' && status !== 'paid' && status !== 'expired' && status !== 'used') return null;
+  const startedAt = typeof record.started_at === 'string' ? record.started_at : null;
+  const expiresAt = typeof record.expires_at === 'string' ? record.expires_at : null;
+  return { status, startedAt, expiresAt };
+}
+
 function readLocalUser(): AppUser | null {
   try {
     const raw = localStorage.getItem(SESSION_KEY);
@@ -64,6 +88,10 @@ function writeLocalUser(user: AppUser | null) {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AppUser | null>(() => isSupabaseConfigured ? null : readLocalUser());
   const [loading, setLoading] = useState(Boolean(isSupabaseConfigured));
+  const [trial, setTrial] = useState<DeviceTrial | null>(null);
+  const [trialLoading, setTrialLoading] = useState(false);
+  const [trialError, setTrialError] = useState<string | null>(null);
+  const [trialRefresh, setTrialRefresh] = useState(0);
 
   useEffect(() => {
     if (!supabase) {
@@ -86,6 +114,60 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       mounted = false;
       listener.subscription.unsubscribe();
     };
+  }, []);
+
+  useEffect(() => {
+    const currentUser = user;
+    const client = supabase;
+    if (!currentUser || currentUser.isDemo || !client) {
+      setTrial(null);
+      setTrialLoading(false);
+      setTrialError(null);
+      return;
+    }
+    let active = true;
+    setTrial(null);
+    setTrialLoading(true);
+    setTrialError(null);
+    const claimTrial = async () => {
+      try {
+        const { data, error } = await client.rpc('nexochek_claim_device_trial', { p_device_id: getDeviceId() });
+        if (!active) return;
+        if (error) {
+          setTrialError('No pudimos verificar el periodo de prueba con el servidor.');
+          setTrialLoading(false);
+          return;
+        }
+        const result = deviceTrialFromRpc(data);
+        if (!result) {
+          setTrialError('El servidor devolvió un estado de acceso que no reconocemos.');
+          setTrialLoading(false);
+          return;
+        }
+        setTrial(result);
+        setTrialLoading(false);
+      } catch {
+        if (!active) return;
+        setTrialError('No pudimos conectar con el servicio de prueba. Revisa tu conexión e inténtalo de nuevo.');
+        setTrialLoading(false);
+      }
+    };
+    void claimTrial();
+    return () => { active = false; };
+  }, [user?.id, user?.isDemo, trialRefresh]);
+
+  useEffect(() => {
+    if ((trial?.status !== 'active' && trial?.status !== 'paid') || !trial.expiresAt) return;
+    const expiresAt = new Date(trial.expiresAt).getTime();
+    if (!Number.isFinite(expiresAt)) return;
+    const timer = window.setTimeout(() => setTrialRefresh((refresh) => refresh + 1), Math.min(Math.max(0, expiresAt - Date.now() + 1_000), 2_147_000_000));
+    return () => window.clearTimeout(timer);
+  }, [trial?.status, trial?.expiresAt]);
+
+  const refreshTrial = useCallback(() => {
+    setTrialError(null);
+    setTrialLoading(true);
+    setTrialRefresh((refresh) => refresh + 1);
   }, []);
 
   const signIn = async (identifier: string, password: string, captchaToken?: string): Promise<AuthResult> => {
@@ -115,8 +197,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return { message: 'Sesión local iniciada en este dispositivo.' };
   };
 
+  const signInWithGoogle = async (redirectTo: string): Promise<AuthResult> => {
+    if (!supabase) return { error: 'Configura Supabase Auth antes de iniciar sesión con Google.' };
+    getDeviceId();
+    try {
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: { redirectTo, queryParams: { prompt: 'select_account' } },
+      });
+      return error ? { error: error.message } : { message: 'Conectando con Google…' };
+    } catch {
+      return { error: 'No se pudo iniciar Google OAuth. Verifica que el proveedor Google esté habilitado en Supabase.' };
+    }
+  };
+
   const signUp = async ({ name, identifier, password, country, referralCode, captchaToken, phoneChannel = 'sms' }: { name: string; identifier: string; password: string; country: CountryCode; referralCode?: string; captchaToken?: string; phoneChannel?: 'sms' | 'whatsapp' }): Promise<AuthResult> => {
     if (!name.trim() || !identifier.trim() || password.length < 8) return { error: 'Revisa tus datos. La contraseña debe tener al menos 8 caracteres.' };
+    getDeviceId();
     if (supabase) {
       const normalized = identifier.trim();
       const credentials = normalized.includes('@')
@@ -126,6 +223,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         ...credentials,
         options: {
           data: { full_name: name, country, referral_code: referralCode?.trim().toUpperCase().slice(0, 17) || null },
+          emailRedirectTo: `${window.location.origin}/bienvenida`,
           ...(captchaToken ? { captchaToken } : {}),
           ...('phone' in credentials ? { channel: phoneChannel } : {}),
         },
@@ -185,7 +283,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
   };
 
-  const value = useMemo(() => ({ user, loading, isConfigured: isSupabaseConfigured, signIn, signUp, enterDemo, signOut, signOutAll, updateUser }), [user, loading]);
+  const value = useMemo(() => ({
+    user, loading, isConfigured: isSupabaseConfigured,
+    trial, trialLoading, trialError, refreshTrial,
+    signIn, signInWithGoogle, signUp, enterDemo, signOut, signOutAll, updateUser,
+  }), [user, loading, trial, trialLoading, trialError, refreshTrial]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
