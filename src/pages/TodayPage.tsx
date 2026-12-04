@@ -73,8 +73,8 @@ export default function TodayPage() {
 
     <section className="overview-side overview-side-clean today-financial-summary" aria-label="Ingresos y gastos de hoy">
       <article className="overview-stat"><div className="overview-stat-icon stat-indigo"><CreditCard size={17} /></div><div><span>Ingreso digital</span><strong>{formatMoney(summary.digitalIncome, data.settings.currency)}</strong></div></article>
-      <article className="overview-stat"><div className="overview-stat-icon stat-mint"><Banknote size={17} /></div><div><span>Ingreso en efectivo</span><strong>{formatMoney(summary.cashIncome, data.settings.currency)}</strong></div></article>
-      <article className="overview-stat"><div className="overview-stat-icon stat-indigo"><ArrowDownLeft size={17} /></div><div><span>Ingresos + propinas</span><strong>{formatMoney(summary.gross + summary.tips, data.settings.currency)}</strong></div></article>
+      <article className="overview-stat"><div className="overview-stat-icon stat-mint"><Banknote size={17} /></div><div><span>Ingreso efectivo</span><strong>{formatMoney(summary.cashIncome, data.settings.currency)}</strong></div></article>
+      <article className="overview-stat"><div className="overview-stat-icon stat-indigo"><ArrowDownLeft size={17} /></div><div><span>Ingresos + propina</span><strong>{formatMoney(summary.gross + summary.tips, data.settings.currency)}</strong></div></article>
       <article className="overview-stat"><div className="overview-stat-icon stat-coral"><ArrowUpRight size={17} /></div><div><span>Gastos anotados</span><strong>{formatMoney(summary.expenses, data.settings.currency)}</strong></div></article>
     </section>
 
