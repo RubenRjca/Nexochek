@@ -329,7 +329,7 @@
 .quick-type-switch button.active.is-income { color: #baf5df; background: rgba(64,186,142,.18); }
 .quick-type-switch button.active.is-expense { color: #ffd0c7; background: rgba(226,102,92,.2); }
 .quick-compact-select { position: relative; display: flex; min-width: 0; height: 42px; align-items: center; gap: 5px; padding: 0 7px; color: #b8c3d6; border: 1px solid rgba(177,194,222,.16); border-radius: 12px; background: rgba(255,255,255,.05); }
-.quick-company-mark { display: grid; width: 21px; height: 21px; flex: 0 0 auto; place-items: center; overflow: hidden; color: #fff; border-radius: 7px; font-size: 9px; font-weight: 850; }
+.quick-company-mark { display: grid; width: 21px; height: 21px; flex: 0 0 auto; place-items: center; overflow: hidden; color: #fff; border-radius: 7px; font-size: 9px; font-weight: 850; }.quick-company-mark img { width: 100%; height: 100%; object-fit: cover; }
 .quick-company-flag { flex: 0 0 auto; font-size: 10px; }
 .quick-compact-select select { min-width: 0; width: 100%; height: 100%; appearance: none; padding: 0; color: #f0f3fb; border: 0; outline: 0; background: transparent; font-size: 8px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 .quick-compact-select select option { color: #202b3d; background: #fff; }
@@ -645,14 +645,9 @@ body,
 .favorites-empty a { font-size: 12px; }
 
 .quick-entry-panel { --entry-accent: #7568dc; margin: 14px 0; padding: 19px; overflow: hidden; }
-.quick-entry-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; }
+.quick-entry-heading { display: flex; align-items: flex-start; gap: 10px; }
 .quick-entry-heading h2 { margin: 0; color: var(--text); font-size: 19px; letter-spacing: -.035em; }
-.quick-entry-heading p { margin: 5px 0 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
-.quick-entry-heading-actions { display: flex; align-items: center; gap: 7px; }
-.quick-entry-heading-actions button { display: inline-flex; min-height: 42px; align-items: center; justify-content: center; gap: 7px; padding: 0 11px; color: var(--muted-strong); border: 1px solid var(--line); border-radius: 10px; background: var(--surface); font-size: 12px; font-weight: 700; cursor: pointer; }
-.quick-entry-heading-actions button:hover { color: var(--entry-accent); border-color: color-mix(in srgb, var(--entry-accent) 35%, var(--line)); background: color-mix(in srgb, var(--entry-accent) 6%, var(--surface)); }
-.quick-entry-sound.is-enabled { color: var(--entry-accent); }
-.quick-entry-form { display: flex; flex-direction: column; gap: 15px; margin-top: 16px; }
+.quick-entry-form { display: flex; flex-direction: column; gap: 15px; margin-top: 12px; }
 .quick-entry-controls { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
 .quick-entry-company-choice { display: flex; min-width: 0; align-items: center; gap: 11px; }
 .quick-entry-company-badge { display: grid; width: 44px; height: 44px; flex: 0 0 auto; place-items: center; overflow: hidden; color: #fff; border-radius: 13px; box-shadow: 0 5px 14px color-mix(in srgb, var(--entry-accent) 22%, transparent); font-size: 16px; font-weight: 850; }
@@ -697,8 +692,6 @@ body,
 .quick-entry-error, .quick-entry-feedback { display: flex; align-items: center; gap: 7px; margin: -4px 0 0; font-size: 13px; font-weight: 650; }
 .quick-entry-error { color: #bb514d; }
 .quick-entry-feedback { color: #2b916e; }
-.quick-entry-form-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--muted); font-size: 11px; }
-.quick-entry-form-foot button { display: inline-flex; min-height: 36px; flex: 0 0 auto; align-items: center; gap: 6px; padding: 0 4px; color: var(--entry-accent); border: 0; background: transparent; font-size: 12px; font-weight: 740; cursor: pointer; }
 .numeric-keypad { --keypad-accent: #7568dc; display: flex; flex-direction: column; gap: 9px; padding: 12px; border: 1px solid var(--line); border-radius: 13px; background: var(--surface-soft); }
 .numeric-keypad-toolbar { display: flex; align-items: center; gap: 6px; }
 .numeric-keypad-toolbar > span { flex: 1; color: var(--muted); font-size: 10px; font-weight: 850; letter-spacing: .11em; }
@@ -710,10 +703,18 @@ body,
 .numeric-keypad-key:hover { color: var(--keypad-accent); border-color: color-mix(in srgb, var(--keypad-accent) 38%, var(--line)); background: color-mix(in srgb, var(--keypad-accent) 6%, var(--surface)); }
 .numeric-keypad-key:active { transform: scale(.98); }
 .numeric-keypad-key.keypad-clear-key { color: #c26657; font-size: 15px; }
-.numeric-keypad-enter { display: flex; min-height: 49px; align-items: center; justify-content: center; gap: 8px; padding: 0 14px; color: #fff; border: 1px solid color-mix(in srgb, var(--keypad-accent) 72%, black); border-radius: 11px; background: var(--keypad-accent); box-shadow: 0 5px 13px color-mix(in srgb, var(--keypad-accent) 22%, transparent); font-size: 15px; font-weight: 800; cursor: pointer; touch-action: manipulation; }
-.numeric-keypad-enter > span { font-size: 20px; line-height: 1; }
-.numeric-keypad-enter strong { overflow: hidden; max-width: min(70%, 300px); text-overflow: ellipsis; white-space: nowrap; }
-.numeric-keypad-enter:hover { filter: brightness(1.06); }
+.numeric-keypad-current-amount { display: flex; min-height: 48px; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 12px; border: 1px solid color-mix(in srgb, var(--keypad-accent) 28%, var(--line)); border-radius: 10px; background: color-mix(in srgb, var(--keypad-accent) 7%, var(--surface)); }
+.numeric-keypad-current-label { color: var(--muted); font-size: 9px; font-weight: 850; letter-spacing: .1em; }
+.numeric-keypad-current-value { display: inline-flex; min-width: 0; align-items: baseline; gap: 8px; color: var(--keypad-accent); }
+.numeric-keypad-current-value small { font-size: 11px; font-weight: 850; }
+.numeric-keypad-current-value strong { max-width: min(50vw, 240px); overflow: hidden; color: var(--text); font-size: 21px; font-weight: 820; letter-spacing: -.035em; text-overflow: ellipsis; white-space: nowrap; }
+.numeric-keypad-enter { display: flex; width: 100%; min-height: 58px; align-items: center; justify-content: flex-start; gap: 10px; padding: 0 15px; color: #fff; border: 1px solid color-mix(in srgb, var(--keypad-accent) 78%, black); border-radius: 13px; background: linear-gradient(135deg, color-mix(in srgb, var(--keypad-accent) 88%, white), var(--keypad-accent) 56%, color-mix(in srgb, var(--keypad-accent) 80%, black)); box-shadow: 0 7px 18px color-mix(in srgb, var(--keypad-accent) 32%, transparent), inset 0 1px rgba(255,255,255,.25); font-size: 16px; font-weight: 850; cursor: pointer; touch-action: manipulation; transition: filter .15s ease, transform .15s ease; }
+.numeric-keypad-enter-arrow { flex: 0 0 auto; font-size: 25px; line-height: 1; }
+.numeric-keypad-enter-mark { display: grid; width: 35px; height: 35px; flex: 0 0 auto; place-items: center; overflow: hidden; color: #fff; border: 1px solid rgba(255,255,255,.55); border-radius: 10px; background: rgba(255,255,255,.16); font-size: 14px; font-weight: 850; }
+.numeric-keypad-enter-mark img { width: 100%; height: 100%; object-fit: cover; }
+.numeric-keypad-enter strong { min-width: 0; flex: 1; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.numeric-keypad-enter:hover { filter: brightness(1.08); }
+.numeric-keypad-enter:active { transform: scale(.99); }
 
 .today-net-section { margin-top: 14px; margin-bottom: 14px; }
 .today-company-summary { --company-color: #7568dc; min-height: auto; gap: 0; padding: 21px; border-color: color-mix(in srgb, var(--company-color) 42%, rgba(114,119,191,.42)); background: radial-gradient(ellipse at 86% 5%, color-mix(in srgb, var(--company-color) 30%, transparent), transparent 47%), linear-gradient(120deg, #202d43 0%, #1b2338 60%, #24243a 100%); }
@@ -832,9 +833,6 @@ body,
   .company-tab-copy small { font-size: 10px; }
   .quick-entry-panel { padding: 15px; }
   .quick-entry-heading { align-items: flex-start; }
-  .quick-entry-heading p { max-width: 440px; font-size: 12px; }
-  .quick-entry-heading-actions { flex-wrap: wrap; justify-content: flex-end; }
-  .quick-entry-heading-actions button { min-height: 40px; padding-inline: 9px; font-size: 11px; }
   .quick-entry-controls { align-items: stretch; flex-direction: column; gap: 10px; }
   .quick-entry-company-choice { min-height: 50px; }
   .quick-entry-type-switch { width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -846,8 +844,6 @@ body,
   .quick-entry-plus-button { min-height: 62px; flex-direction: column; gap: 2px; padding-inline: 6px; font-size: 12px; }
   .quick-entry-details-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .quick-entry-note { grid-column: 1 / -1; }
-  .quick-entry-form-foot { align-items: flex-start; flex-direction: column; gap: 3px; }
-  .quick-entry-form-foot button { min-height: 36px; }
   .numeric-keypad { padding: 10px; }
   .numeric-keypad-key { min-height: 48px; }
   .today-company-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -891,9 +887,7 @@ body,
   .company-tab-badge { width: 33px; height: 33px; }
   .company-tab-copy strong { max-width: 94px; font-size: 11px; }
   .favorite-platform-button { min-height: 41px; font-size: 11px; }
-  .quick-entry-heading { flex-direction: column; gap: 10px; }
-  .quick-entry-heading-actions { width: 100%; justify-content: flex-start; }
-  .quick-entry-heading-actions button { min-height: 38px; }
+  .quick-entry-heading { flex-direction: column; gap: 6px; }
   .quick-entry-select-wrap { min-width: 160px; }
   .quick-entry-select-wrap select { font-size: 14px; }
   .quick-entry-amount-row { grid-template-columns: minmax(0, 1fr) 84px; }
@@ -981,15 +975,15 @@ body,
 .company-tab-manage .company-tab-copy strong { max-width: 120px; }
 .company-tab-manage .company-tab-copy small { max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* The custom number pad overlays the page instead of changing its height or scrolling it. */
-.numeric-keypad-backdrop { position: fixed; z-index: 1300; inset: 0; background: rgba(10,16,29,.36); backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px); touch-action: none; animation: keypadBackdropIn .14s ease-out; }
-.numeric-keypad-overlay { position: fixed; z-index: 1301; right: 0; bottom: 0; left: 0; display: flex; width: min(100%, 520px); max-height: min(84vh, 620px); max-height: min(84dvh, 620px); gap: 9px; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; margin-inline: auto; padding: 11px max(14px, env(safe-area-inset-right)) calc(13px + env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); border: 1px solid var(--line); border-bottom: 0; border-radius: 19px 19px 0 0; background: var(--surface); box-shadow: 0 -15px 48px rgba(7,13,26,.24); touch-action: pan-y; animation: keypadSheetIn .18s ease-out; }
+/* The keypad stays docked while the page behind it remains scrollable. */
+.numeric-keypad-backdrop { position: fixed; z-index: 1300; inset: 0; pointer-events: none; background: rgba(10,16,29,.12); animation: keypadBackdropIn .14s ease-out; }
+.numeric-keypad-overlay { position: fixed; z-index: 1301; right: 0; bottom: 0; left: 0; display: flex; width: min(100%, 520px); max-height: min(82vh, 620px); max-height: min(82dvh, 620px); gap: 9px; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; margin-inline: auto; padding: 11px max(14px, env(safe-area-inset-right)) calc(13px + env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); border: 1px solid var(--line); border-bottom: 0; border-radius: 19px 19px 0 0; background: var(--surface); box-shadow: 0 -15px 48px rgba(7,13,26,.24); touch-action: pan-y; animation: keypadSheetIn .18s ease-out; }
 .numeric-keypad-grabber { display: block; width: 37px; height: 4px; flex: 0 0 auto; align-self: center; margin: -2px 0 1px; border-radius: 99px; background: color-mix(in srgb, var(--muted) 42%, transparent); }
 .numeric-keypad-overlay .numeric-keypad-toolbar { gap: 8px; }
 .numeric-keypad-overlay .numeric-keypad-toolbar > span { font-size: 10px; }
 .numeric-keypad-overlay .numeric-keypad-grid { gap: 8px; }
 .numeric-keypad-overlay .numeric-keypad-key { min-height: clamp(44px, 6vh, 56px); font-size: 18px; }
-.numeric-keypad-overlay .numeric-keypad-enter { min-height: 50px; }
+.numeric-keypad-overlay .numeric-keypad-enter { min-height: 58px; }
 .numeric-keypad-overlay button:focus-visible,
 .company-tabs button:focus-visible,
 .company-tabs a:focus-visible { outline: 3px solid color-mix(in srgb, var(--company-color, var(--accent)) 48%, white); outline-offset: 2px; }
@@ -1007,7 +1001,7 @@ body,
   .company-selection-hint-mobile { display: block; margin-top: 2px; color: var(--muted); font-size: 11px; line-height: 1.45; }
   .company-tab-manage { min-width: 155px; }
   .company-tab-manage .company-tab-copy strong { max-width: 110px; }
-  .numeric-keypad-overlay { width: 100%; max-height: min(84vh, 620px); max-height: min(84dvh, 620px); border-radius: 18px 18px 0 0; }
+  .numeric-keypad-overlay { width: 100%; max-height: min(82vh, 620px); max-height: min(82dvh, 620px); border-radius: 18px 18px 0 0; }
   .numeric-keypad-overlay .numeric-keypad-toolbar > span { font-size: 10px; }
   .numeric-keypad-overlay .numeric-keypad-key { min-height: 48px; }
   .movement-form .input-icon-wrap input[type="datetime-local"] { font-size: 16px; }
@@ -1043,7 +1037,7 @@ body,
   .numeric-keypad-overlay { padding-top: 10px; padding-right: max(12px, env(safe-area-inset-right)); padding-bottom: calc(12px + env(safe-area-inset-bottom)); padding-left: max(12px, env(safe-area-inset-left)); }
   .numeric-keypad-overlay .numeric-keypad-grid { gap: 6px; }
   .numeric-keypad-overlay .numeric-keypad-key { min-height: 46px; }
-  .numeric-keypad-overlay .numeric-keypad-enter { min-height: 48px; }
+  .numeric-keypad-overlay .numeric-keypad-enter { min-height: 56px; }
   .history-filters { align-items: stretch; flex-direction: column; }
   .history-summary-quick span { flex-wrap: wrap; }
   .history-summary-quick:last-child span { max-width: 100%; }
@@ -1052,7 +1046,7 @@ body,
 @media (max-height: 520px) and (max-width: 760px) {
   .numeric-keypad-overlay { max-height: 92vh; max-height: 92dvh; }
   .numeric-keypad-overlay .numeric-keypad-key { min-height: 38px; }
-  .numeric-keypad-overlay .numeric-keypad-enter { min-height: 42px; }
+  .numeric-keypad-overlay .numeric-keypad-enter { min-height: 44px; }
 }
 
 /* Keep standalone registration controls above the 16px mobile zoom threshold. */

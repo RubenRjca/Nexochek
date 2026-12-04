@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type FormEvent, type PointerEvent } from 'react';
-import { ArrowDownLeft, ArrowUpRight, Bike, Check, ChevronDown, CircleHelp, Clock3, Package, Plus, Settings2, Volume2, VolumeX } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, Bike, Check, ChevronDown, CircleHelp, Clock3, Package, Plus } from 'lucide-react';
 import { useMobileKeypad } from '../hooks/useMobileKeypad';
 import { paymentOptions } from '../lib/paymentMethods';
 import type { PaymentMethod, UserSettings } from '../types';
@@ -18,20 +18,15 @@ export function QuickMovementEntry({
   platformId,
   onPlatformChange,
   onSave,
-  onOpenDetails,
-  onSoundChange,
 }: {
   settings: UserSettings;
   platformId: string;
   onPlatformChange: (id: string) => void;
   onSave: (draft: MovementDraft) => unknown;
-  onOpenDetails: () => void;
-  onSoundChange: (enabled: boolean) => void;
 }) {
   const formRef = useRef<HTMLFormElement>(null);
   const amountInputRef = useRef<HTMLInputElement>(null);
   const keypadId = useId();
-  const soundEnabled = settings.soundOnRegister;
   const [type, setType] = useState<'income' | 'expense'>('income');
   const [amount, setAmount] = useState('');
   const [keypadOpen, setKeypadOpen] = useState(false);
@@ -60,11 +55,6 @@ export function QuickMovementEntry({
     if (!(target instanceof Element) || target.closest('[data-numeric-keypad]') || target === amountInputRef.current) return;
     closeKeypad();
   };
-  const openDetails = () => {
-    closeKeypad();
-    onOpenDetails();
-  };
-
   useEffect(() => {
     if (!mobileKeypadEnabled) setKeypadOpen(false);
   }, [mobileKeypadEnabled]);
@@ -72,8 +62,6 @@ export function QuickMovementEntry({
   useEffect(() => {
     if (!methods.some((method) => method.id === paymentMethod)) setPaymentMethod('cash');
   }, [methods, paymentMethod]);
-
-  const toggleSound = () => onSoundChange(!soundEnabled);
 
   const clearMessages = () => {
     setError('');
@@ -148,13 +136,6 @@ export function QuickMovementEntry({
       <div>
         <span className="panel-kicker">REGISTRO RÁPIDO</span>
         <h2>Anota un movimiento</h2>
-        <p>Elige la empresa, escribe el monto y guarda sin salir de Hoy.</p>
-      </div>
-      <div className="quick-entry-heading-actions">
-        <button className={`quick-entry-sound${soundEnabled ? ' is-enabled' : ''}`} type="button" onClick={toggleSound} aria-pressed={soundEnabled} title={soundEnabled ? 'Desactivar sonido de confirmación' : 'Activar sonido de confirmación'}>
-          {soundEnabled ? <Volume2 size={17} /> : <VolumeX size={17} />}<span>Sonido {soundEnabled ? 'activo' : 'silenciado'}</span>
-        </button>
-        <button className="quick-entry-details-button" type="button" onClick={openDetails}><Settings2 size={16} /><span>Más opciones</span></button>
       </div>
     </div>
 
@@ -201,8 +182,19 @@ export function QuickMovementEntry({
       {error && <p className="quick-entry-error" role="alert">{error}</p>}
       {feedback && !error && <p className="quick-entry-feedback" role="status" aria-live="polite"><Check size={15} />{feedback}</p>}
 
-      <NumericKeypad id={keypadId} open={keypadOpen} value={amount} onChange={changeAmount} onEnter={() => formRef.current?.requestSubmit()} onClose={closeKeypad} companyName={activePlatform?.name || 'Empresa'} accentColor={accentColor} />
-      <div className="quick-entry-form-foot"><span>Se registra con la hora actual y la configuración de moneda de tu cuenta.</span><button type="button" onClick={openDetails}>Fecha y configuración completa <ChevronDown size={14} /></button></div>
+      <NumericKeypad
+        id={keypadId}
+        open={keypadOpen}
+        value={amount}
+        onChange={changeAmount}
+        onEnter={() => formRef.current?.requestSubmit()}
+        onClose={closeKeypad}
+        companyName={activePlatform?.name || 'Empresa'}
+        companyBadge={activePlatform?.badge || 'N'}
+        companyLogo={activePlatform?.logoData}
+        currency={settings.currency}
+        accentColor={accentColor}
+      />
     </form>
   </section>;
 }

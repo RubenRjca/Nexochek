@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ArrowRight, Bot, Check, ChevronRight, HelpCircle, MessageCircle, Send, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { useBackDismissal, useBackNavigation } from '../context/BackButtonContext';
 
 type Answer = { title: string; body: string; action?: string; href?: string };
 const questions: Answer[] = [
@@ -15,13 +16,15 @@ export function HelpAssistant() {
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState<Answer | null>(null);
   const [query, setQuery] = useState('');
+  const { hasBackDismissals } = useBackNavigation();
   const navigate = useNavigate();
+  useBackDismissal(open, () => setOpen(false), 30);
   const suggestions = query.trim()
     ? questions.filter((item) => `${item.title} ${item.body}`.toLowerCase().includes(query.toLowerCase())).slice(0, 3)
     : questions.slice(0, 4);
 
   const useAction = (answer: Answer) => {
-    if (answer.href) navigate(answer.href);
+    if (answer.href) navigate(answer.href, { replace: hasBackDismissals });
     setOpen(false);
     setSelected(null);
   };

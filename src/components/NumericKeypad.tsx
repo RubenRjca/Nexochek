@@ -1,7 +1,8 @@
+import { useEffect, useRef, type PointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown, Delete } from 'lucide-react';
-import type { PointerEvent } from 'react';
 import type { CSSProperties } from 'react';
+import { useBackDismissal } from '../context/BackButtonContext';
 
 function nextAmount(value: string, key: string) {
   const normalized = value.replace(',', '.');
@@ -18,9 +19,47 @@ function nextAmount(value: string, key: string) {
 }
 
 function keepPointerFocus(event: PointerEvent<HTMLButtonElement>) {
-  // Keep focus on the amount input so mobile browsers do not scroll the page
-  // every time a keypad key is tapped. Keyboard users can still tab normally.
+  // Keep focus on the amount input so keypad taps do not move the viewport.
   event.preventDefault();
+}
+
+function findScrollContainer(element: HTMLElement): HTMLElement | null {
+  let parent = element.parentElement;
+  while (parent && parent !== document.body && parent !== document.documentElement) {
+    const overflowY = window.getComputedStyle(parent).overflowY;
+    if ((overflowY === 'auto' || overflowY === 'scroll') && parent.scrollHeight > parent.clientHeight + 2) return parent;
+    parent = parent.parentElement;
+  }
+  return document.scrollingElement as HTMLElement | null;
+}
+
+function alignAmountWithKeypad(id: string, sheet: HTMLElement) {
+  const input = document.querySelector<HTMLInputElement>(`[aria-controls="${id}"]`);
+  if (!input) return;
+  const amountField = input.closest<HTMLElement>('.quick-entry-amount-field, .amount-field') || input;
+  const container = findScrollContainer(amountField);
+  const viewport = window.visualViewport;
+  const viewportTop = viewport?.offsetTop || 0;
+  const viewportBottom = viewportTop + (viewport?.height || window.innerHeight);
+  const containerRect = container && container !== document.scrollingElement
+    ? container.getBoundingClientRect()
+    : { top: viewportTop, bottom: viewportBottom };
+  const visibleTop = Math.max(viewportTop, containerRect.top) + 10;
+  const visibleBottom = Math.min(viewportBottom, containerRect.bottom, sheet.getBoundingClientRect().top) - 16;
+  const fieldRect = amountField.getBoundingClientRect();
+  if (visibleBottom - visibleTop < fieldRect.height) return;
+
+  let delta = 0;
+  if (fieldRect.bottom > visibleBottom) delta = fieldRect.bottom - visibleBottom;
+  else if (fieldRect.top < visibleTop) delta = fieldRect.top - visibleTop;
+  if (Math.abs(delta) < 8) return;
+
+  const scrollOptions: ScrollToOptions = { top: delta, behavior: 'smooth' };
+  if (!container || container === document.scrollingElement || container === document.documentElement || container === document.body) {
+    window.scrollBy(scrollOptions);
+  } else {
+    container.scrollBy(scrollOptions);
+  }
 }
 
 export function NumericKeypad({
@@ -31,6 +70,9 @@ export function NumericKeypad({
   onEnter,
   onClose,
   companyName,
+  companyBadge,
+  companyLogo,
+  currency,
   accentColor,
 }: {
   id: string;
@@ -40,14 +82,45 @@ export function NumericKeypad({
   onEnter: () => void;
   onClose: () => void;
   companyName: string;
+  companyBadge: string;
+  companyLogo?: string;
+  currency: string;
   accentColor: string;
 }) {
+  const keypadRef = useRef<HTMLElement>(null);
+  useBackDismissal(open, onClose, 100);
+
+  useEffect(() => {
+    if (!open) return;
+    let firstFrame = 0;
+    let secondFrame = 0;
+    const scheduleAlignment = () => {
+      window.cancelAnimationFrame(firstFrame);
+      window.cancelAnimationFrame(secondFrame);
+      firstFrame = window.requestAnimationFrame(() => {
+        secondFrame = window.requestAnimationFrame(() => {
+          if (keypadRef.current) alignAmountWithKeypad(id, keypadRef.current);
+        });
+      });
+    };
+    scheduleAlignment();
+    window.addEventListener('resize', scheduleAlignment);
+    window.visualViewport?.addEventListener('resize', scheduleAlignment);
+    return () => {
+      window.removeEventListener('resize', scheduleAlignment);
+      window.visualViewport?.removeEventListener('resize', scheduleAlignment);
+      window.cancelAnimationFrame(firstFrame);
+      window.cancelAnimationFrame(secondFrame);
+    };
+  }, [id, open]);
+
   if (!open || typeof document === 'undefined') return null;
 
   const style = { '--keypad-accent': accentColor } as CSSProperties;
+  const displayedAmount = value ? value.replace('.', ',') : '0,00';
   const keypad = <>
-    <div className="numeric-keypad-backdrop" data-numeric-keypad aria-hidden="true" onClick={onClose} />
-    <section id={id} className="numeric-keypad numeric-keypad-overlay" style={style} role="dialog" aria-label={`Teclado numérico para ${companyName}`} data-numeric-keypad>
+    <div className="numeric-keypad-backdrop" aria-hidden="true" data-numeric-keypad />
+    <section ref={keypadRef} id={id} className="numeric-keypad numeric-keypad-overlay" style={style} role="dialog" aria-label={`Teclado numérico para ${companyName}`} data-numeric-keypad>
       <span className="numeric-keypad-grabber" aria-hidden="true" />
       <div className="numeric-keypad-toolbar">
         <span>TECLADO NUMÉRICO</span>
@@ -59,6 +132,10 @@ export function NumericKeypad({
           <span>Ocultar teclado</span>
         </button>
       </div>
+      <div className="numeric-keypad-current-amount" aria-label={`Monto actual ${currency} ${displayedAmount}`}>
+        <span className="numeric-keypad-current-label">MONTO ACTUAL</span>
+        <span className="numeric-keypad-current-value"><small>{currency}</small><strong>{displayedAmount}</strong></span>
+      </div>
       <div className="numeric-keypad-grid" role="group" aria-label="Dígitos del monto">
         {['1', '2', '3', '4', '5', '6', '7', '8', '9', 'C', '0', '.'].map((key) => <button
           className={`numeric-keypad-key${key === 'C' ? ' keypad-clear-key' : ''}`}
@@ -69,8 +146,9 @@ export function NumericKeypad({
           onClick={() => onChange(key === 'C' ? '' : nextAmount(value, key))}
         >{key === 'C' ? 'C' : key}</button>)}
       </div>
-      <button className="numeric-keypad-enter" type="button" onClick={onEnter} aria-label={`Guardar movimiento para ${companyName}`}>
-        <span aria-hidden="true">↵</span>
+      <button className="numeric-keypad-enter" type="button" onClick={onEnter} aria-label={`Guardar movimiento para ${companyName}`} title={`Guardar en ${companyName}`}>
+        <span className="numeric-keypad-enter-arrow" aria-hidden="true">↵</span>
+        <span className="numeric-keypad-enter-mark" aria-hidden="true">{companyLogo ? <img src={companyLogo} alt="" draggable={false} /> : companyBadge || 'N'}</span>
         <strong>{companyName}</strong>
       </button>
     </section>

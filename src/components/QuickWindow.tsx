@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { Check, ChevronDown, Maximize2, Minus, Plus, WalletCards } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useFinance } from '../context/FinanceContext';
+import { useBackNavigation } from '../context/BackButtonContext';
 import { COUNTRIES } from '../data/defaults';
 import { formatMoney, isSameDay, sumMovements } from '../lib/format';
 import { quickWindowRuntime } from '../lib/quickWindowAdapter';
@@ -39,6 +40,8 @@ function quickCountryColor(country: 'VE' | 'CO' | 'PE') {
 
 export function QuickWindow({ mode, onModeChange }: { mode: QuickWindowMode; onModeChange: (mode: QuickWindowMode) => void }) {
   const { data, addMovement } = useFinance();
+  const { hasBackDismissals } = useBackNavigation();
+  const location = useLocation();
   const navigate = useNavigate();
   const [edgeTop, setEdgeTop] = useState(initialEdgePosition);
   const [platformId, setPlatformId] = useState(data.settings.platforms[0]?.id || 'particular');
@@ -182,7 +185,7 @@ export function QuickWindow({ mode, onModeChange }: { mode: QuickWindowMode; onM
         <span className="quick-net-label"><i style={{ backgroundColor: quickCountryColor(data.settings.country) }} />TOTAL NETO DEL DÍA <span>{countryInfo.flag} {data.settings.currency}</span></span>
         <strong>{formatMoney(todayNet, data.settings.currency)}</strong>
       </div>
-      <button className="quick-expand-button" type="button" aria-label="Expandir a la vista completa" title="Volver a la vista completa" onClick={() => { onModeChange('closed'); navigate('/app'); }}>
+      <button className="quick-expand-button" type="button" aria-label="Expandir a la vista completa" title="Volver a la vista completa" onClick={() => { onModeChange('closed'); if (location.pathname !== '/app') navigate('/app', { replace: hasBackDismissals }); }}>
         <Maximize2 size={18} /><span>Vista completa</span>
       </button>
     </header>
@@ -196,7 +199,7 @@ export function QuickWindow({ mode, onModeChange }: { mode: QuickWindowMode; onM
 
         <label className="quick-compact-select quick-company-select">
           <span className="sr-only">Empresa o servicio</span>
-          <span className="quick-company-mark" style={{ backgroundColor: selectedPlatform?.color || quickCountryColor(data.settings.country) }}>{selectedPlatform?.badge || '•'}</span>
+          <span className="quick-company-mark" style={{ backgroundColor: selectedPlatform?.color || quickCountryColor(data.settings.country) }}>{selectedPlatform?.logoData ? <img src={selectedPlatform.logoData} alt="" draggable={false} /> : selectedPlatform?.badge || '•'}</span>
           <span className="quick-company-flag" aria-hidden="true">{countryInfo.flag}</span>
           <select value={platformId} onChange={(event) => setPlatformId(event.target.value)} aria-label={`Empresa o servicio · ${countryInfo.label}`}>
             {data.settings.platforms.length ? data.settings.platforms.map((platform) => <option key={platform.id} value={platform.id}>{platform.name}</option>) : <option value="particular">Particular</option>}

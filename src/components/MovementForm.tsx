@@ -128,7 +128,19 @@ export function MovementForm({
           <div className="amount-input-wrap"><span className="amount-currency">{settings.currency}</span><input ref={amountInputRef} id="movement-amount" type="text" inputMode={mobileKeypadEnabled ? 'none' : 'decimal'} autoComplete="off" enterKeyHint="done" maxLength={17} placeholder="0,00" value={amount} onChange={(event) => { setAmount(event.target.value); setError(''); }} autoFocus aria-controls={keypadId} aria-expanded={keypadOpen} onFocus={() => { if (mobileKeypadEnabled) setKeypadOpen(true); }} onClick={() => { if (mobileKeypadEnabled) setKeypadOpen(true); }} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); formRef.current?.requestSubmit(); } }} /><span className="amount-preview">{formatMoney(Number(amount.replace(',', '.')) || 0, settings.currency)}</span></div>
           {initialMovement && initialMovement.currency !== settings.currency && <span className="field-hint">Original: {formatMoney(initialMovement.amount, initialMovement.currency)}. Se muestra convertido a {settings.currency} y al guardar se usará la tasa actual de referencia.</span>}
         </div>
-        <NumericKeypad id={keypadId} open={keypadOpen} value={amount} onChange={(value) => { setAmount(value); setError(''); }} onEnter={() => formRef.current?.requestSubmit()} onClose={closeKeypad} companyName={selectedPlatform?.name || 'Empresa'} accentColor={selectedPlatform?.color || '#7164d8'} />
+        <NumericKeypad
+          id={keypadId}
+          open={keypadOpen}
+          value={amount}
+          onChange={(value) => { setAmount(value); setError(''); }}
+          onEnter={() => formRef.current?.requestSubmit()}
+          onClose={closeKeypad}
+          companyName={selectedPlatform?.name || 'Empresa'}
+          companyBadge={selectedPlatform?.badge || 'N'}
+          companyLogo={selectedPlatform?.logoData}
+          currency={settings.currency}
+          accentColor={selectedPlatform?.color || '#7164d8'}
+        />
         <div className="form-grid two-cols">
           <div className="field-group"><label htmlFor="movement-platform">Empresa / servicio</label><select id="movement-platform" value={platformId} onChange={(event) => setPlatformId(event.target.value)}>{!hasPlatform && <option value={platformId}>{platformId}</option>}{settings.platforms.map((platform) => <option key={platform.id} value={platform.id}>{platform.name}</option>)}</select></div>
           {type === 'income'

@@ -1,11 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { ArrowDownLeft, ArrowRight, ArrowUpRight, Banknote, Building2, CalendarDays, CreditCard, Footprints, GripVertical, RotateCcw, Settings2, Star, Target, TrendingUp } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { MovementForm, type MovementDraft } from '../components/MovementForm';
 import { MovementList } from '../components/MovementList';
 import { QuickMovementEntry } from '../components/QuickMovementEntry';
 import { useAuth } from '../context/AuthContext';
 import { useFinance } from '../context/FinanceContext';
+import { useBackNavigation } from '../context/BackButtonContext';
 import { useCurrentDate } from '../hooks/useCurrentDate';
 import { COUNTRIES } from '../data/defaults';
 import { formatLongDate, formatMoney, formatShortDate, isSameDay, localDateKey, startOfWeek, sumMovements } from '../lib/format';
@@ -73,7 +74,11 @@ function companyBadge(platform: Platform) {
 
 export default function TodayPage() {
   const { user } = useAuth();
-  const { data, updateSettings, addMovement, updateMovement, removeMovement } = useFinance();
+  const { data, addMovement, updateMovement, removeMovement } = useFinance();
+  const { hasBackDismissals } = useBackNavigation();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const pendingDetailedFormRef = useRef(false);
   const [movementOpen, setMovementOpen] = useState(false);
   const [initialType, setInitialType] = useState<MovementType>('income');
   const [initialPlatformId, setInitialPlatformId] = useState<string | undefined>();
@@ -155,12 +160,31 @@ export default function TodayPage() {
     if (selectedPlatformId !== ALL_COMPANIES) setSelectedPlatformId(platformId);
   };
 
-  const openForm = (type: MovementType, platformId?: string) => {
+  const openForm = useCallback((type: MovementType, platformId?: string) => {
     setInitialType(type);
     setInitialPlatformId(platformId || entryPlatform?.id || data.settings.platforms[0]?.id);
     setEditingMovement(undefined);
     setMovementOpen(true);
-  };
+  }, [data.settings.platforms, entryPlatform?.id]);
+
+  useEffect(() => {
+    const openDetailedMovement = () => openForm('income');
+    window.addEventListener('nexochek:open-detailed-movement', openDetailedMovement);
+    return () => window.removeEventListener('nexochek:open-detailed-movement', openDetailedMovement);
+  }, [openForm]);
+
+  useEffect(() => {
+    if (new URLSearchParams(location.search).get('form') !== 'movement') return;
+    pendingDetailedFormRef.current = true;
+    navigate('/app', { replace: true });
+  }, [location.search, navigate]);
+
+  useEffect(() => {
+    if (!pendingDetailedFormRef.current || location.search) return;
+    pendingDetailedFormRef.current = false;
+    openForm('income');
+  }, [location.search, openForm]);
+
   const editMovement = (movement: Movement) => {
     setInitialType(movement.type);
     setInitialPlatformId(undefined);
@@ -280,13 +304,13 @@ export default function TodayPage() {
             <span className="company-tab-copy"><strong>{platform.name}</strong><small>{count} {count === 1 ? 'mov.' : 'movs.'}</small></span>
           </button>;
         })}
-        <Link className="company-tab company-tab-manage" to="/app/settings#platforms" aria-label="Gestionar empresas">
+        <Link className="company-tab company-tab-manage" to="/app/settings#platforms" replace={hasBackDismissals} aria-label="Gestionar empresas">
           <span className="company-tab-badge"><Settings2 size={16} /></span><span className="company-tab-copy"><strong>Gestionar</strong><small>Editar empresas</small></span>
         </Link>
       </div>
       <div className="company-selection-hint company-selection-hint-mobile">Esta selección filtra movimientos y meta. «Registrar en» define la empresa del nuevo movimiento.</div>
     </section>,
-    entry: <QuickMovementEntry settings={data.settings} platformId={entryPlatform?.id || 'particular'} onPlatformChange={changeEntryPlatform} onSave={saveQuickMovement} onOpenDetails={() => openForm('income', entryPlatform?.id)} onSoundChange={(enabled) => updateSettings({ soundOnRegister: enabled })} />,
+    entry: <QuickMovementEntry settings={data.settings} platformId={entryPlatform?.id || 'particular'} onPlatformChange={changeEntryPlatform} onSave={saveQuickMovement} />,
     net: <section className="today-net-section" aria-label={selectedPlatform ? `Resumen de ${selectedPlatform.name} de hoy` : 'Resumen de todas las empresas de hoy'}>
       <article className="net-card today-company-summary" style={activeAccentStyle}>
         <div className="net-card-bg-orb" />
@@ -307,7 +331,7 @@ export default function TodayPage() {
           <div><span>Distancia</span><strong><Footprints size={14} />{dailySummary.km.toLocaleString('es', { maximumFractionDigits: 1 })} km</strong></div>
         </div>
         <div className="today-goal-progress">
-          <div className="today-goal-heading"><span><Target size={15} />{selectedPlatform && usesPlatformGoal ? `Meta de ${selectedPlatform.name}` : 'Meta diaria general'}</span><strong>{hasDailyGoal ? `${displayedGoalProgress}%` : 'Sin meta'}</strong></div>
+          <div className="today-goal-heading"><span><Target size={15} />{selectedPlatform && usesPlatformGoal ? `Meta de ${selectedPlatform.name}` : 'Meta diaria general'}{hasDailyGoal ? ` · ${formatMoney(dailyGoal, data.settings.currency)}` : ''}</span><strong>{hasDailyGoal ? `${displayedGoalProgress}%` : 'Sin meta'}</strong></div>
           <div className="today-goal-track" role="progressbar" aria-label={`Progreso hacia ${selectedPlatform && usesPlatformGoal ? `la meta de ${selectedPlatform.name}` : 'la meta diaria general'}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, displayedGoalProgress)} aria-valuetext={hasDailyGoal ? `${displayedGoalProgress}% de ${formatMoney(dailyGoal, data.settings.currency)}` : 'Sin meta diaria configurada'}><span style={{ width: `${goalProgressWidth}%`, backgroundColor: activeColor }} /></div>
           <small>{goalDescription}</small>
         </div>
@@ -317,7 +341,7 @@ export default function TodayPage() {
     activity: <section className="panel activity-panel today-activity-panel">
       <div className="panel-heading">
         <div><span className="panel-kicker">HOY · {visibleMovements.length} {visibleMovements.length === 1 ? 'MOVIMIENTO' : 'MOVIMIENTOS'} · {selectedPlatform?.name || 'TODAS LAS EMPRESAS'}</span><h2>Actividad de hoy</h2></div>
-        <Link className="panel-action" to="/app/history">Ver historial <ArrowRight size={14} /></Link>
+        <Link className="panel-action" to="/app/history" replace={hasBackDismissals}>Ver historial <ArrowRight size={14} /></Link>
       </div>
       <MovementList movements={visibleMovements} settings={data.settings} onEdit={editMovement} onRemove={removeMovement} />
     </section>,
