@@ -209,3 +209,11 @@
   .quick-window-header { min-height: 48px; }
   .install-app-notice .button { min-width: 54px; padding-inline: 7px; }
 }
+
+.session-notice { display: flex; align-items: flex-start; gap: 8px; margin: 8px clamp(12px, 3.8vw, 55px) 0; padding: 9px 12px; color: var(--muted-strong); border: 1px solid rgba(112,98,213,.2); border-radius: 10px; background: var(--accent-weak); font-size: 8px; line-height: 1.55; }
+.session-notice svg { flex: 0 0 auto; margin-top: 1px; color: var(--accent); }
+.auth-loading .session-blocked-message { max-width: min(460px, calc(100% - 32px)); margin: 0; color: var(--muted-strong); font-size: 11px; line-height: 1.7; text-align: center; }
+.referral-qualification-note { margin: -3px 0 10px; color: var(--muted); font-size: 7px; line-height: 1.6; }
+@media (max-width: 760px) {
+  .session-notice { margin: 7px 10px 0; padding: 8px 9px; }
+}

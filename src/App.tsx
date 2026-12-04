@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
+import { Link, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
 import LandingPage from './pages/LandingPage';
 import LegalPage from './pages/LegalPage';
 import AuthPage from './pages/AuthPage';
@@ -17,7 +17,7 @@ import { TrialAccessGate } from './components/TrialAccessGate';
 import WelcomePage from './pages/WelcomePage';
 
 function ProtectedRoute() {
-  const { user, loading, isConfigured, trial, trialLoading, trialError } = useAuth();
+  const { user, loading, isConfigured, sessionStatus, sessionNotice, trial, trialLoading, trialError } = useAuth();
   const location = useLocation();
   if (loading) return <div className="auth-loading"><Brand /><div className="loading-orbit" /><p>Preparando tu espacio privado…</p></div>;
   if (!user) {
@@ -25,6 +25,8 @@ function ProtectedRoute() {
     return <Navigate to={`/login?next=${encodeURIComponent(next)}`} replace />;
   }
   if (isConfigured && !user.isDemo) {
+    if (sessionStatus === 'registering' || sessionStatus === 'idle') return <div className="auth-loading"><Brand /><div className="loading-orbit" /><p>Validando tu sesión segura…</p></div>;
+    if (sessionStatus !== 'active') return <div className="auth-loading"><Brand /><p className="session-blocked-message" role="alert">{sessionNotice || 'No pudimos verificar esta sesión.'}</p><Link className="button button-primary" to="/login">Volver a iniciar sesión</Link></div>;
     if (trialLoading || (!trial && !trialError)) return <div className="auth-loading"><Brand /><div className="loading-orbit" /><p>Verificando tu acceso…</p></div>;
     if (trialError || !trial || (trial.status !== 'active' && trial.status !== 'paid')) return <TrialAccessGate error={trialError || undefined} />;
   }

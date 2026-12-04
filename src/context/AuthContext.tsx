@@ -1,23 +1,36 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import type { Session } from '@supabase/supabase-js';
 import type { AppUser, CountryCode, CurrencyCode } from '../types';
 import { COUNTRIES } from '../data/defaults';
 import { getDeviceId } from '../lib/deviceId';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 
 const SESSION_KEY = 'nexochek.local-session';
+const SESSION_REPLACED_NOTICE = 'Tu sesión se cerró porque se inició otra en tu cuenta. Por seguridad, Nexochek permite una sesión activa a la vez.';
+const SESSION_TAKEN_OVER_NOTICE = 'Por seguridad, cerramos la sesión anterior de esta cuenta.';
+const SESSION_VALIDATION_ERROR = 'No pudimos verificar tu sesión con el servidor. Vuelve a iniciar sesión cuando tengas conexión.';
 
+type SessionStatus = 'idle' | 'registering' | 'active' | 'error' | 'replaced';
 export type DeviceTrialStatus = 'active' | 'paid' | 'expired' | 'used';
 export interface DeviceTrial {
   status: DeviceTrialStatus;
   startedAt: string | null;
   expiresAt: string | null;
+  startedElsewhere: boolean;
 }
 
 type AuthResult = { error?: string; message?: string; confirmationRequired?: boolean };
+interface SessionActivationResult {
+  active: boolean;
+  replaced: boolean;
+  error?: string;
+}
 interface AuthContextValue {
   user: AppUser | null;
   loading: boolean;
   isConfigured: boolean;
+  sessionStatus: SessionStatus;
+  sessionNotice: string | null;
   trial: DeviceTrial | null;
   trialLoading: boolean;
   trialError: string | null;
@@ -56,6 +69,19 @@ function userFromSupabase(raw: { id: string; email?: string; phone?: string; use
   };
 }
 
+function readSessionId(accessToken: string): string | null {
+  try {
+    const encoded = accessToken.split('.')[1];
+    if (!encoded) return null;
+    const base64 = encoded.replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, '=');
+    const payload = JSON.parse(atob(padded)) as { session_id?: unknown };
+    return typeof payload.session_id === 'string' ? payload.session_id : null;
+  } catch {
+    return null;
+  }
+}
+
 function deviceTrialFromRpc(value: unknown): DeviceTrial | null {
   const payload = Array.isArray(value) ? value[0] : value;
   if (!payload || typeof payload !== 'object') return null;
@@ -64,7 +90,20 @@ function deviceTrialFromRpc(value: unknown): DeviceTrial | null {
   if (status !== 'active' && status !== 'paid' && status !== 'expired' && status !== 'used') return null;
   const startedAt = typeof record.started_at === 'string' ? record.started_at : null;
   const expiresAt = typeof record.expires_at === 'string' ? record.expires_at : null;
-  return { status, startedAt, expiresAt };
+  return {
+    status,
+    startedAt,
+    expiresAt,
+    startedElsewhere: record.started_elsewhere === true,
+  };
+}
+
+function registrationFromRpc(value: unknown): { active: boolean; replaced: boolean } | null {
+  const payload = Array.isArray(value) ? value[0] : value;
+  if (!payload || typeof payload !== 'object') return null;
+  const record = payload as Record<string, unknown>;
+  if (typeof record.active !== 'boolean') return null;
+  return { active: record.active, replaced: record.replaced === true };
 }
 
 function readLocalUser(): AppUser | null {
@@ -88,33 +127,149 @@ function writeLocalUser(user: AppUser | null) {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AppUser | null>(() => isSupabaseConfigured ? null : readLocalUser());
   const [loading, setLoading] = useState(Boolean(isSupabaseConfigured));
+  const [sessionStatus, setSessionStatus] = useState<SessionStatus>('idle');
+  const [sessionNotice, setSessionNotice] = useState<string | null>(null);
   const [trial, setTrial] = useState<DeviceTrial | null>(null);
   const [trialLoading, setTrialLoading] = useState(false);
   const [trialError, setTrialError] = useState<string | null>(null);
   const [trialRefresh, setTrialRefresh] = useState(0);
+  const activeSessionIdRef = useRef<string | null>(null);
+  const activationRequestsRef = useRef(new Map<string, Promise<SessionActivationResult>>());
+  const replacementRedirectRef = useRef(false);
+
+  const activateSession = useCallback(async (session: Session): Promise<SessionActivationResult> => {
+    const client = supabase;
+    if (!client) {
+      setSessionStatus('active');
+      return { active: true, replaced: false };
+    }
+    const sessionId = readSessionId(session.access_token);
+    if (!sessionId) {
+      setSessionStatus('error');
+      setSessionNotice(SESSION_VALIDATION_ERROR);
+      return { active: false, replaced: false, error: SESSION_VALIDATION_ERROR };
+    }
+    if (activeSessionIdRef.current === sessionId) return { active: true, replaced: false };
+    const pending = activationRequestsRef.current.get(sessionId);
+    if (pending) return pending;
+
+    setSessionStatus('registering');
+    const request = (async (): Promise<SessionActivationResult> => {
+      try {
+        const { data, error } = await client.rpc('nexochek_register_active_session');
+        if (error) {
+          setSessionStatus('error');
+          setSessionNotice(SESSION_VALIDATION_ERROR);
+          return { active: false, replaced: false, error: SESSION_VALIDATION_ERROR };
+        }
+        const registration = registrationFromRpc(data);
+        if (!registration) {
+          setSessionStatus('error');
+          setSessionNotice(SESSION_VALIDATION_ERROR);
+          return { active: false, replaced: false, error: SESSION_VALIDATION_ERROR };
+        }
+        if (!registration.active) {
+          activeSessionIdRef.current = null;
+          setSessionStatus('replaced');
+          setSessionNotice(SESSION_REPLACED_NOTICE);
+          replacementRedirectRef.current = true;
+          void client.auth.signOut({ scope: 'local' });
+          window.location.replace('/login?session=replaced');
+          return { active: false, replaced: false, error: SESSION_REPLACED_NOTICE };
+        }
+        activeSessionIdRef.current = sessionId;
+        replacementRedirectRef.current = false;
+        setSessionStatus('active');
+        setSessionNotice(registration.replaced ? SESSION_TAKEN_OVER_NOTICE : null);
+        return { active: true, replaced: registration.replaced };
+      } catch {
+        setSessionStatus('error');
+        setSessionNotice(SESSION_VALIDATION_ERROR);
+        return { active: false, replaced: false, error: SESSION_VALIDATION_ERROR };
+      }
+    })();
+    activationRequestsRef.current.set(sessionId, request);
+    try {
+      return await request;
+    } finally {
+      activationRequestsRef.current.delete(sessionId);
+    }
+  }, []);
 
   useEffect(() => {
-    if (!supabase) {
+    const client = supabase;
+    if (!client) {
       setLoading(false);
       return;
     }
     let mounted = true;
-    supabase.auth.getSession().then(({ data }) => {
-      if (mounted) {
-        setUser(data.session?.user ? userFromSupabase(data.session.user) : null);
-        setLoading(false);
-      }
-    }).catch(() => mounted && setLoading(false));
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+    const receiveSession = (session: Session | null) => {
       if (!mounted) return;
-      setUser(session?.user ? userFromSupabase(session.user) : null);
-      setLoading(false);
+      if (!session) {
+        setUser(null);
+        setSessionStatus('idle');
+        activeSessionIdRef.current = null;
+        if (!replacementRedirectRef.current) setSessionNotice(null);
+        setLoading(false);
+        return;
+      }
+      setUser(userFromSupabase(session.user));
+      setSessionStatus((current) => current === 'active' && activeSessionIdRef.current === readSessionId(session.access_token) ? 'active' : 'registering');
+      window.setTimeout(() => {
+        if (!mounted) return;
+        void activateSession(session).finally(() => { if (mounted) setLoading(false); });
+      }, 0);
+    };
+    client.auth.getSession().then(({ data }) => receiveSession(data.session)).catch(() => {
+      if (mounted) {
+        setLoading(false);
+        setSessionStatus('error');
+      }
     });
+    const { data: listener } = client.auth.onAuthStateChange((_event, session) => receiveSession(session));
     return () => {
       mounted = false;
       listener.subscription.unsubscribe();
     };
-  }, []);
+  }, [activateSession]);
+
+  // A replaced client is denied by RLS immediately; polling/focus checks let it
+  // clear local credentials and show a human-readable notice without waiting for JWT expiry.
+  useEffect(() => {
+    const currentUser = user;
+    const client = supabase;
+    if (!currentUser || currentUser.isDemo || !client || sessionStatus !== 'active') return;
+    let cancelled = false;
+    let checking = false;
+    let timer: number | undefined;
+    const check = async () => {
+      if (checking || cancelled) return;
+      checking = true;
+      if (timer) window.clearTimeout(timer);
+      const { data, error } = await client.rpc('nexochek_is_active_session');
+      checking = false;
+      if (cancelled) return;
+      if (!error && data !== true) {
+        setSessionNotice(SESSION_REPLACED_NOTICE);
+        setSessionStatus('replaced');
+        replacementRedirectRef.current = true;
+        void client.auth.signOut({ scope: 'local' });
+        window.location.replace('/login?session=replaced');
+        return;
+      }
+      timer = window.setTimeout(() => { void check(); }, 20_000);
+    };
+    const checkWhenVisible = () => { if (!document.hidden) void check(); };
+    timer = window.setTimeout(() => { void check(); }, 20_000);
+    window.addEventListener('focus', checkWhenVisible);
+    document.addEventListener('visibilitychange', checkWhenVisible);
+    return () => {
+      cancelled = true;
+      if (timer) window.clearTimeout(timer);
+      window.removeEventListener('focus', checkWhenVisible);
+      document.removeEventListener('visibilitychange', checkWhenVisible);
+    };
+  }, [user?.id, user?.isDemo, sessionStatus]);
 
   useEffect(() => {
     const currentUser = user;
@@ -123,6 +278,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setTrial(null);
       setTrialLoading(false);
       setTrialError(null);
+      return;
+    }
+    if (sessionStatus !== 'active') {
+      setTrial(null);
+      setTrialLoading(false);
+      setTrialError(sessionStatus === 'error' ? SESSION_VALIDATION_ERROR : null);
       return;
     }
     let active = true;
@@ -154,13 +315,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
     void claimTrial();
     return () => { active = false; };
-  }, [user?.id, user?.isDemo, trialRefresh]);
+  }, [user?.id, user?.isDemo, sessionStatus, trialRefresh]);
 
   useEffect(() => {
     if ((trial?.status !== 'active' && trial?.status !== 'paid') || !trial.expiresAt) return;
-    const expiresAt = new Date(trial.expiresAt).getTime();
-    if (!Number.isFinite(expiresAt)) return;
-    const timer = window.setTimeout(() => setTrialRefresh((refresh) => refresh + 1), Math.min(Math.max(0, expiresAt - Date.now() + 1_000), 2_147_000_000));
+    const timer = window.setTimeout(() => setTrialRefresh((refresh) => refresh + 1), Math.min(Math.max(0, new Date(trial.expiresAt!).getTime() - Date.now() + 1_000), 2_147_000_000));
     return () => window.clearTimeout(timer);
   }, [trial?.status, trial?.expiresAt]);
 
@@ -171,11 +330,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signIn = async (identifier: string, password: string, captchaToken?: string): Promise<AuthResult> => {
-    if (supabase) {
+    const client = supabase;
+    if (client) {
       const normalized = identifier.trim();
       const credentials = normalized.includes('@') ? { email: normalized, password } : { phone: normalized, password };
-      const { error } = await supabase.auth.signInWithPassword({ ...credentials, options: captchaToken ? { captchaToken } : undefined });
-      return error ? { error: error.message } : { message: 'Sesión iniciada.' };
+      const { data, error } = await client.auth.signInWithPassword({ ...credentials, options: captchaToken ? { captchaToken } : undefined });
+      if (error) return { error: error.message };
+      if (data.session) {
+        const activation = await activateSession(data.session);
+        if (!activation.active) return { error: activation.error || SESSION_VALIDATION_ERROR };
+        return { message: activation.replaced ? SESSION_TAKEN_OVER_NOTICE : 'Sesión iniciada.' };
+      }
+      return { error: 'No se recibió una sesión de acceso válida. Completa la verificación de tu cuenta e inténtalo de nuevo.' };
     }
     if (!identifier.trim() || !password) return { error: 'Completa tu correo o teléfono y tu contraseña.' };
     const normalized = identifier.trim();
@@ -194,14 +360,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
     writeLocalUser(localUser);
     setUser(localUser);
+    setSessionStatus('idle');
     return { message: 'Sesión local iniciada en este dispositivo.' };
   };
 
   const signInWithGoogle = async (redirectTo: string): Promise<AuthResult> => {
-    if (!supabase) return { error: 'Configura Supabase Auth antes de iniciar sesión con Google.' };
+    const client = supabase;
+    if (!client) return { error: 'Configura Supabase Auth antes de iniciar sesión con Google.' };
     getDeviceId();
     try {
-      const { error } = await supabase.auth.signInWithOAuth({
+      const { error } = await client.auth.signInWithOAuth({
         provider: 'google',
         options: { redirectTo, queryParams: { prompt: 'select_account' } },
       });
@@ -214,12 +382,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signUp = async ({ name, identifier, password, country, referralCode, captchaToken, phoneChannel = 'sms' }: { name: string; identifier: string; password: string; country: CountryCode; referralCode?: string; captchaToken?: string; phoneChannel?: 'sms' | 'whatsapp' }): Promise<AuthResult> => {
     if (!name.trim() || !identifier.trim() || password.length < 8) return { error: 'Revisa tus datos. La contraseña debe tener al menos 8 caracteres.' };
     getDeviceId();
-    if (supabase) {
+    const client = supabase;
+    if (client) {
       const normalized = identifier.trim();
       const credentials = normalized.includes('@')
         ? { email: normalized, password }
         : { phone: normalized, password };
-      const { data, error } = await supabase.auth.signUp({
+      const { data, error } = await client.auth.signUp({
         ...credentials,
         options: {
           data: { full_name: name, country, referral_code: referralCode?.trim().toUpperCase().slice(0, 17) || null },
@@ -230,6 +399,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       });
       if (error) return { error: error.message };
       if (!data.session) return { confirmationRequired: true, message: 'Te enviamos un enlace o código para confirmar tu cuenta.' };
+      const activation = await activateSession(data.session);
+      if (!activation.active) return { error: activation.error || SESSION_VALIDATION_ERROR };
       return { message: 'Tu cuenta está lista.' };
     }
     const localUser: AppUser = {
@@ -243,6 +414,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
     writeLocalUser(localUser);
     setUser(localUser);
+    setSessionStatus('idle');
     return { message: 'Cuenta local creada en este dispositivo.' };
   };
 
@@ -252,21 +424,43 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
     writeLocalUser(demoUser);
     setUser(demoUser);
+    setSessionStatus('idle');
   };
 
   const signOut = async () => {
-    if (supabase) await supabase.auth.signOut({ scope: 'local' });
-    writeLocalUser(null);
-    setUser(null);
-  };
-
-  const signOutAll = async (): Promise<AuthResult> => {
-    if (supabase) {
-      const { error } = await supabase.auth.signOut({ scope: 'global' });
-      if (error) return { error: error.message };
+    const client = supabase;
+    if (client) {
+      // Remove the server-side session marker before clearing local credentials so
+      // a copied access token cannot keep reading private data after sign-out.
+      try { await client.rpc('nexochek_unregister_active_session'); } catch { /* local sign-out must still complete offline */ }
+      await client.auth.signOut({ scope: 'local' });
     }
     writeLocalUser(null);
     setUser(null);
+    setSessionStatus('idle');
+    activeSessionIdRef.current = null;
+  };
+
+  const signOutAll = async (): Promise<AuthResult> => {
+    const client = supabase;
+    if (client) {
+      try { await client.rpc('nexochek_unregister_active_session'); } catch { /* do not trap the user in a session */ }
+      const { error } = await client.auth.signOut({ scope: 'global' });
+      if (error) {
+        // The active-session marker is already removed; clear this browser too so
+        // an Auth network error cannot leave a signed-in but blocked UI behind.
+        await client.auth.signOut({ scope: 'local' });
+        writeLocalUser(null);
+        setUser(null);
+        setSessionStatus('idle');
+        activeSessionIdRef.current = null;
+        return { error: error.message };
+      }
+    }
+    writeLocalUser(null);
+    setUser(null);
+    setSessionStatus('idle');
+    activeSessionIdRef.current = null;
     return { message: 'Se cerraron las sesiones activas.' };
   };
 
@@ -283,11 +477,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
   };
 
-  const value = useMemo(() => ({
-    user, loading, isConfigured: isSupabaseConfigured,
-    trial, trialLoading, trialError, refreshTrial,
-    signIn, signInWithGoogle, signUp, enterDemo, signOut, signOutAll, updateUser,
-  }), [user, loading, trial, trialLoading, trialError, refreshTrial]);
+  const value: AuthContextValue = {
+    user,
+    loading,
+    isConfigured: isSupabaseConfigured,
+    sessionStatus,
+    sessionNotice,
+    trial,
+    trialLoading,
+    trialError,
+    refreshTrial,
+    signIn,
+    signInWithGoogle,
+    signUp,
+    enterDemo,
+    signOut,
+    signOutAll,
+    updateUser,
+  };
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

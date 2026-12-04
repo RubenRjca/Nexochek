@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Activity, BarChart3, CalendarDays, ChevronDown, CircleHelp, Clock3, Home, LogOut, Menu, Settings2, X, Zap } from 'lucide-react';
+import { Activity, BarChart3, CalendarDays, ChevronDown, CircleHelp, Clock3, Home, LogOut, Menu, Settings2, ShieldCheck, X, Zap } from 'lucide-react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Brand } from './Brand';
 import { ThemeToggle } from './ThemeToggle';
@@ -19,7 +19,7 @@ const navItems = [
 ];
 
 export function AppShell() {
-  const { user, signOut } = useAuth();
+  const { user, signOut, sessionNotice } = useAuth();
   const { data } = useFinance();
   const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -51,6 +51,7 @@ export function AppShell() {
           <div className="topbar-start"><button className="icon-button mobile-sidebar-trigger" aria-label="Abrir navegación" onClick={() => setMenuOpen(true)}><Menu size={20} /></button><div className="breadcrumb"><span>Mi espacio</span><span className="breadcrumb-slash">/</span><strong>{navItems.find((item) => item.to === location.pathname)?.label || 'Nexochek'}</strong></div></div>
           <div className="topbar-actions"><button className={`button button-soft quick-mode-trigger${quickMode !== 'closed' ? ' active' : ''}`} type="button" aria-pressed={quickMode !== 'closed'} onClick={() => setQuickMode(quickMode === 'closed' ? 'floating' : 'closed')}><Zap size={15} /><span>Ventanilla rápida</span></button><button className="country-pill" type="button" title="Cambiar país y moneda" aria-label={`Cambiar país o moneda, actual ${region.label} ${data.settings.currency}`} onClick={() => navigate('/app/settings#region')}><span>{region.flag}</span><span>{data.settings.currency}</span><ChevronDown size={13} /></button><ThemeToggle className="theme-toggle--app" /><div className="topbar-divider" /><div className="account-wrap"><button className="account-button" onClick={() => setAccountOpen((value) => !value)} aria-expanded={accountOpen}><span className="avatar avatar-small">{user?.avatar ? <img src={user.avatar} alt="" draggable={false} /> : user?.name.slice(0, 1).toUpperCase()}</span><span className="account-name">{user?.name || 'Mi cuenta'}</span><ChevronDown size={14} /></button>{accountOpen && <div className="account-popover"><div className="account-popover-person"><strong>{user?.name}</strong><span>{user?.email || user?.phone || (user?.isDemo ? 'Modo demostración' : 'Cuenta Nexochek')}</span></div><NavLink to="/app/settings" onClick={() => setAccountOpen(false)}><Settings2 size={15} /> Perfil y ajustes</NavLink><button onClick={leave}><LogOut size={15} /> Cerrar sesión</button></div>}</div></div>
         </header>
+        {sessionNotice && <div className="session-notice" role="status"><ShieldCheck size={14} /><span>{sessionNotice}</span></div>}
         <InstallAppNotice />
         {user?.isDemo && <div className="demo-notice"><span className="demo-notice-dot" /> Estás explorando datos de demostración. Tus movimientos de prueba se guardan solo en este dispositivo.</div>}
         <main className="app-content"><Outlet /></main>

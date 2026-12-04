@@ -40,6 +40,8 @@ export function QuickWindow({ mode, onModeChange }: { mode: QuickWindowMode; onM
   const [amount, setAmount] = useState('');
   const [feedback, setFeedback] = useState('');
   const drag = useRef<DragState | null>(null);
+  const suppressEdgeClick = useRef(false);
+  const edgeClickResetTimer = useRef<number | undefined>(undefined);
   const runtime = quickWindowRuntime();
 
   useEffect(() => {
@@ -52,6 +54,10 @@ export function QuickWindow({ mode, onModeChange }: { mode: QuickWindowMode; onM
     const onResize = () => setPosition((current) => clampPosition(current.x, current.y));
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  useEffect(() => () => {
+    if (edgeClickResetTimer.current) window.clearTimeout(edgeClickResetTimer.current);
   }, []);
 
   const beginDrag = (kind: DragKind, event: ReactPointerEvent<HTMLElement>) => {
@@ -95,6 +101,10 @@ export function QuickWindow({ mode, onModeChange }: { mode: QuickWindowMode; onM
     if (current.kind === 'edge' && !current.moved) {
       setCollapsed(false);
       onModeChange('floating');
+    } else if (current.kind === 'edge') {
+      suppressEdgeClick.current = true;
+      if (edgeClickResetTimer.current) window.clearTimeout(edgeClickResetTimer.current);
+      edgeClickResetTimer.current = window.setTimeout(() => { suppressEdgeClick.current = false; }, 450);
     }
     drag.current = null;
   };
@@ -136,7 +146,11 @@ export function QuickWindow({ mode, onModeChange }: { mode: QuickWindowMode; onM
         onPointerMove={moveDrag}
         onPointerUp={endDrag}
         onPointerCancel={() => { drag.current = null; }}
-        onClick={() => { setCollapsed(false); onModeChange('floating'); }}
+        onClick={() => {
+          if (suppressEdgeClick.current) { suppressEdgeClick.current = false; return; }
+          setCollapsed(false);
+          onModeChange('floating');
+        }}
       ><ArrowLeft size={15} /><Plus size={17} /><span className="sr-only">Ventanilla rápida</span></button>
     </div>;
   }

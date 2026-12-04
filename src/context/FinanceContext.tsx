@@ -122,7 +122,7 @@ function movementPayload(movement: Movement, fallbackRate: number) {
 }
 
 export function FinanceProvider({ children }: { children: ReactNode }) {
-  const { user } = useAuth();
+  const { user, sessionStatus, isConfigured } = useAuth();
   const [data, setData] = useState<FinanceData>(() => ({ ...emptyFinanceData(), theme: readPublicTheme() }));
   const [dataOwnerId, setDataOwnerId] = useState<string | undefined>();
   const [hydrated, setHydrated] = useState(false);
@@ -155,7 +155,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const client = supabase;
-    if (!user || user.isDemo || !client) return;
+    if (!user || user.isDemo || !client || (isConfigured && sessionStatus !== 'active')) return;
     let cancelled = false;
     const hydrateRemote = async () => {
       const [settingsResult, movementsResult, goalsResult] = await Promise.all([
@@ -211,7 +211,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     };
     void hydrateRemote().catch(() => { if (!cancelled) setRemoteReadyId(user.id); });
     return () => { cancelled = true; };
-  }, [user?.id, user?.isDemo]);
+  }, [user?.id, user?.isDemo, sessionStatus, isConfigured]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = data.theme;
@@ -231,7 +231,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const client = supabase;
-    if (!user || user.isDemo || !client || !online || remoteReadyId !== user.id) return;
+    if (!user || user.isDemo || !client || !online || remoteReadyId !== user.id || (isConfigured && sessionStatus !== 'active')) return;
     let cancelled = false;
     let retryTimer: number | undefined;
     const { settings } = data;
@@ -261,11 +261,11 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     };
     void synchronizeSettings();
     return () => { cancelled = true; if (retryTimer) window.clearTimeout(retryTimer); };
-  }, [data.settings, data.theme, online, remoteReadyId, syncPulse, user?.id, user?.isDemo]);
+  }, [data.settings, data.theme, online, remoteReadyId, syncPulse, user?.id, user?.isDemo, sessionStatus, isConfigured]);
 
   useEffect(() => {
     const client = supabase;
-    if (!user || user.isDemo || !client || !online || remoteReadyId !== user.id) return;
+    if (!user || user.isDemo || !client || !online || remoteReadyId !== user.id || (isConfigured && sessionStatus !== 'active')) return;
     const pendingIds = new Set(data.pendingSyncIds);
     const queuedMovements = data.movements.filter((movement) => pendingIds.has(movement.id));
     const queuedDeletes = [...data.pendingDeleteIds];
@@ -293,7 +293,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     };
     void synchronize();
     return () => { cancelled = true; if (retryTimer) window.clearTimeout(retryTimer); };
-  }, [data.movements, data.pendingSyncIds, data.pendingDeleteIds, online, remoteReadyId, syncPulse, user?.id, user?.isDemo]);
+  }, [data.movements, data.pendingSyncIds, data.pendingDeleteIds, online, remoteReadyId, syncPulse, user?.id, user?.isDemo, sessionStatus, isConfigured]);
 
   const updateSettings = useCallback((patch: Partial<UserSettings>) => {
     setData((current) => ({ ...current, settings: { ...current.settings, ...patch } }));

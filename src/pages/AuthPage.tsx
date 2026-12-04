@@ -26,7 +26,9 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [message, setMessage] = useState('');
+  const [message, setMessage] = useState(() => new URLSearchParams(location.search).get('session') === 'replaced'
+    ? 'Tu sesión anterior se cerró porque se inició otra en tu cuenta. Nexochek permite una sesión activa por cuenta; inicia sesión para continuar.'
+    : '');
   const requestedNext = new URLSearchParams(location.search).get('next');
   const next = requestedNext && requestedNext.startsWith('/') && !requestedNext.startsWith('//') && !requestedNext.includes('\\') ? requestedNext : '/app';
 

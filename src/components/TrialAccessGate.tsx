@@ -10,6 +10,7 @@ export function TrialAccessGate({ error }: { error?: string }) {
   const blockedByDevice = trial?.status === 'used';
   const expired = trial?.status === 'expired';
   const validationFailure = Boolean(error || trialError);
+  const sourceExpiry = trial?.expiresAt ? new Intl.DateTimeFormat('es', { dateStyle: 'long' }).format(new Date(trial.expiresAt)) : '';
 
   const retry = async () => {
     setRetrying(true);
@@ -31,6 +32,7 @@ export function TrialAccessGate({ error }: { error?: string }) {
       <p>{validationFailure
         ? 'No abrimos el panel hasta confirmar de forma segura tu estado de prueba. Reintenta cuando tengas conexión; tus registros seguirán protegidos.'
         : 'Para continuar usando el panel privado, activa un Pase Pago. Tu cuenta y los datos guardados permanecen asociados a tu usuario.'}</p>
+      {!validationFailure && trial?.startedElsewhere && <div className="trial-gate-notice trial-source-device-notice"><TimerReset size={17} /><span>Este acceso comparte una prueba iniciada antes con otra cuenta o instalación. Su vencimiento original fue {sourceExpiry || 'fijado por el servidor'}; cambiar de equipo o de cuenta no reinicia el periodo.</span></div>}
       {!validationFailure && <div className="trial-gate-notice"><CreditCard size={17} /><span>Consulta los planes disponibles. La activación digital del pago debe completarse en un flujo de compra habilitado por Nexochek.</span></div>}
       {validationFailure && (error || trialError) && <p className="trial-gate-error" role="alert">{error || trialError}</p>}
       <div className="trial-gate-actions">
