@@ -1,4 +1,5 @@
 import { ArrowRight, Check, MailCheck, ShieldCheck, Sparkles, TimerReset } from 'lucide-react';
+import { useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Brand } from '../components/Brand';
 import { PwaInstallButton } from '../components/PwaInstallButton';
@@ -19,6 +20,11 @@ function expiryLabel(value?: string | null) {
 export default function WelcomePage() {
   const { user, trial, trialLoading, trialError, isConfigured } = useAuth();
   const location = useLocation();
+  useEffect(() => {
+    const previousTitle = document.title;
+    document.title = 'Bienvenido | Nexochek';
+    return () => { document.title = previousTitle; };
+  }, []);
   const state = (location.state || {}) as WelcomeNavigationState;
   const confirmationRequired = state.confirmationRequired === true && !user;
   const displayName = user?.name || state.name || '';
@@ -38,7 +44,7 @@ export default function WelcomePage() {
         <Link className="button button-soft button-large full-width" to={user ? '/app' : '/login'}>{user ? 'Ir a mi espacio privado' : 'Iniciar sesión para continuar'}<ArrowRight size={16} /></Link>
       </div>
       <div className="welcome-install-tip"><Sparkles size={15} /><span>En Android usa Chrome → menú ⋮ → “Instalar app”. En iPhone usa Safari → Compartir → “Añadir a pantalla de inicio”.</span></div>
-      <p className="welcome-trust"><ShieldCheck size={14} /> Tu información queda asociada a tu cuenta de Supabase y protegida por usuario.</p>
+      <p className="welcome-trust"><ShieldCheck size={14} /> Tu información queda asociada a tu cuenta Nexochek y protegida en tu espacio privado.</p>
     </main>
     <footer className="welcome-footer">© {new Date().getFullYear()} Nexochek · Tu camino, tus números.</footer>
   </div>;

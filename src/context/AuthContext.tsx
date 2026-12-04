@@ -7,9 +7,25 @@ import { isSupabaseConfigured, supabase } from '../lib/supabase';
 
 const SESSION_KEY = 'nexochek.local-session';
 const GOOGLE_COUNTRY_KEY = 'nexochek.google-oauth-country';
+const PRODUCTION_APP_ORIGIN = 'https://nexochek.vercel.app';
 const SESSION_REPLACED_NOTICE = 'Tu sesión se cerró porque se inició otra en tu cuenta. Por seguridad, Nexochek permite una sesión activa a la vez.';
 const SESSION_TAKEN_OVER_NOTICE = 'Por seguridad, cerramos la sesión anterior de esta cuenta.';
 const SESSION_VALIDATION_ERROR = 'No pudimos verificar tu sesión con el servidor. Vuelve a iniciar sesión cuando tengas conexión.';
+
+function googleOAuthRedirectTo() {
+  if (typeof window === 'undefined') return `${PRODUCTION_APP_ORIGIN}/app`;
+  const hostname = window.location.hostname.toLowerCase();
+  const isLoopback = hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1' || hostname === '[::1]' || hostname.endsWith('.localhost');
+  const origin = import.meta.env.DEV || isLoopback ? window.location.origin : PRODUCTION_APP_ORIGIN;
+  return new URL('/app', origin).toString();
+}
+
+function googleOAuthErrorMessage(message: string) {
+  if (/unsupported provider|provider.{0,40}(?:not enabled|disabled)/i.test(message)) {
+    return 'El acceso con Google de Nexochek no está disponible por el momento. Puedes entrar con tu correo.';
+  }
+  return 'No pudimos conectar con Google para iniciar sesión en Nexochek. Inténtalo de nuevo o usa tu correo.';
+}
 
 type SessionStatus = 'idle' | 'registering' | 'active' | 'error' | 'replaced';
 export type DeviceTrialStatus = 'active' | 'paid' | 'expired' | 'used';
@@ -37,7 +53,7 @@ interface AuthContextValue {
   trialError: string | null;
   refreshTrial: () => void;
   signIn: (identifier: string, password: string, captchaToken?: string) => Promise<AuthResult>;
-  signInWithGoogle: (redirectTo: string, country?: CountryCode) => Promise<AuthResult>;
+  signInWithGoogle: (country?: CountryCode) => Promise<AuthResult>;
   signUp: (details: { name: string; identifier: string; password: string; country: CountryCode; referralCode?: string; captchaToken?: string; phoneChannel?: 'sms' | 'whatsapp' }) => Promise<AuthResult>;
   enterDemo: () => void;
   signOut: () => Promise<void>;
@@ -408,26 +424,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return { message: 'Sesión local iniciada en este dispositivo.' };
   };
 
-  const signInWithGoogle = async (redirectTo: string, country?: CountryCode): Promise<AuthResult> => {
+  const signInWithGoogle = async (country?: CountryCode): Promise<AuthResult> => {
     const client = supabase;
-    if (!client) return { error: 'Configura Supabase Auth antes de iniciar sesión con Google.' };
-    getDeviceId();
+    if (!client) return { error: 'El acceso con Google de Nexochek no está disponible ahora. Intenta con tu correo.' };
     try {
+      getDeviceId();
       try {
         if (country && isCountryCode(country)) sessionStorage.setItem(GOOGLE_COUNTRY_KEY, country);
         else sessionStorage.removeItem(GOOGLE_COUNTRY_KEY);
       } catch { /* Country is optional; OAuth still works when session storage is disabled. */ }
       const { error } = await client.auth.signInWithOAuth({
         provider: 'google',
-        options: { redirectTo, queryParams: { prompt: 'select_account' } },
+        options: { redirectTo: googleOAuthRedirectTo(), queryParams: { prompt: 'select_account' } },
       });
       if (error) {
         try { sessionStorage.removeItem(GOOGLE_COUNTRY_KEY); } catch { /* OAuth failure does not depend on browser storage. */ }
       }
-      return error ? { error: error.message } : { message: 'Conectando con Google…' };
+      return error ? { error: googleOAuthErrorMessage(error.message) } : { message: 'Conectando con Google…' };
     } catch {
       try { sessionStorage.removeItem(GOOGLE_COUNTRY_KEY); } catch { /* OAuth remains available without this preference */ }
-      return { error: 'No se pudo iniciar Google OAuth. Verifica que el proveedor Google esté habilitado en Supabase.' };
+      return { error: 'No pudimos conectar con Google para iniciar sesión en Nexochek. Inténtalo de nuevo o usa tu correo.' };
     }
   };
 
