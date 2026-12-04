@@ -15,6 +15,7 @@ import { Brand } from './components/Brand';
 import { ContentProtection } from './components/ContentProtection';
 import { TrialAccessGate } from './components/TrialAccessGate';
 import WelcomePage from './pages/WelcomePage';
+import ActivatePassPage from './pages/ActivatePassPage';
 
 function ProtectedRoute() {
   const { user, loading, isConfigured, sessionStatus, sessionNotice, trial, trialLoading, trialError } = useAuth();
@@ -28,7 +29,8 @@ function ProtectedRoute() {
     if (sessionStatus === 'registering' || sessionStatus === 'idle') return <div className="auth-loading"><Brand /><div className="loading-orbit" /><p>Validando tu sesión segura…</p></div>;
     if (sessionStatus !== 'active') return <div className="auth-loading"><Brand /><p className="session-blocked-message" role="alert">{sessionNotice || 'No pudimos verificar esta sesión.'}</p><Link className="button button-primary" to="/login">Volver a iniciar sesión</Link></div>;
     if (trialLoading || (!trial && !trialError)) return <div className="auth-loading"><Brand /><div className="loading-orbit" /><p>Verificando tu acceso…</p></div>;
-    if (trialError || !trial || (trial.status !== 'active' && trial.status !== 'paid')) return <TrialAccessGate error={trialError || undefined} />;
+    const openingActivation = location.pathname === '/app/activate';
+    if (!openingActivation && (trialError || !trial || (trial.status !== 'active' && trial.status !== 'paid'))) return <TrialAccessGate error={trialError || undefined} />;
   }
   return <Outlet />;
 }
@@ -58,6 +60,7 @@ export default function App() {
         <Route path="history" element={<HistoryPage />} />
         <Route path="data" element={<AnalyticsPage />} />
         <Route path="settings" element={<SettingsPage />} />
+        <Route path="activate" element={<ActivatePassPage />} />
       </Route>
     </Route>
     <Route path="*" element={<NotFoundPage />} />

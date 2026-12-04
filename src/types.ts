@@ -1,8 +1,8 @@
 export type CountryCode = 'VE' | 'CO' | 'PE';
-export type CurrencyCode = 'VES' | 'COP' | 'PEN';
+export type CurrencyCode = 'VES' | 'COP' | 'PEN' | 'USD';
 export type ThemeMode = 'light' | 'dark';
 export type MovementType = 'income' | 'expense';
-export type PaymentMethod = 'cash' | 'transfer' | 'digital' | 'delivery';
+export type PaymentMethod = 'cash' | 'transfer' | 'digital' | 'delivery' | 'mobile_payment' | 'zelle' | 'binance' | 'zinli' | 'nequi' | 'daviplata' | 'transfiya_breb' | 'yape' | 'plin' | 'card_pos';
 export type GoalPeriod = 'daily' | 'weekly';
 
 export interface Platform {
@@ -12,6 +12,7 @@ export interface Platform {
   commission: number;
   cutoffDay: number;
   badge: string;
+  favorite?: boolean;
   logoData?: string;
 }
 
@@ -22,6 +23,7 @@ export interface Movement {
   tip: number;
   platformId: string;
   paymentMethod: PaymentMethod;
+  currency: CurrencyCode;
   category?: string;
   km?: number;
   note?: string;

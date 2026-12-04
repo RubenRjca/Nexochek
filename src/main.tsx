@@ -7,6 +7,7 @@ import { FinanceProvider } from './context/FinanceContext';
 import { PwaProvider } from './context/PwaContext';
 import './styles.css';
 import './styles-enhancements.css';
+import './payment.css';
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

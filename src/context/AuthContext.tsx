@@ -6,6 +6,7 @@ import { getDeviceId } from '../lib/deviceId';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 
 const SESSION_KEY = 'nexochek.local-session';
+const GOOGLE_COUNTRY_KEY = 'nexochek.google-oauth-country';
 const SESSION_REPLACED_NOTICE = 'Tu sesión se cerró porque se inició otra en tu cuenta. Por seguridad, Nexochek permite una sesión activa a la vez.';
 const SESSION_TAKEN_OVER_NOTICE = 'Por seguridad, cerramos la sesión anterior de esta cuenta.';
 const SESSION_VALIDATION_ERROR = 'No pudimos verificar tu sesión con el servidor. Vuelve a iniciar sesión cuando tengas conexión.';
@@ -36,7 +37,7 @@ interface AuthContextValue {
   trialError: string | null;
   refreshTrial: () => void;
   signIn: (identifier: string, password: string, captchaToken?: string) => Promise<AuthResult>;
-  signInWithGoogle: (redirectTo: string) => Promise<AuthResult>;
+  signInWithGoogle: (redirectTo: string, country?: CountryCode) => Promise<AuthResult>;
   signUp: (details: { name: string; identifier: string; password: string; country: CountryCode; referralCode?: string; captchaToken?: string; phoneChannel?: 'sms' | 'whatsapp' }) => Promise<AuthResult>;
   enterDemo: () => void;
   signOut: () => Promise<void>;
@@ -46,16 +47,20 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
+function isCountryCode(value: unknown): value is CountryCode {
+  return value === 'VE' || value === 'CO' || value === 'PE';
+}
+
 function localUserId(identifier: string) {
   return `local-${encodeURIComponent(identifier.trim().toLowerCase())}`;
 }
 
 function userFromSupabase(raw: { id: string; email?: string; phone?: string; user_metadata?: Record<string, unknown> }): AppUser {
   const metadata = raw.user_metadata || {};
-  const countryCandidate = String(metadata.country || 'VE') as CountryCode;
-  const country = countryCandidate in COUNTRIES ? countryCandidate : 'VE';
+  const countryCandidate = metadata.country;
+  const country = isCountryCode(countryCandidate) ? countryCandidate : 'VE';
   const currencyCandidate = String(metadata.currency || COUNTRIES[country].currency) as CurrencyCode;
-  const currency = (['VES', 'COP', 'PEN'] as string[]).includes(currencyCandidate) ? currencyCandidate : COUNTRIES[country].currency;
+  const currency = (['VES', 'COP', 'PEN', 'USD'] as string[]).includes(currencyCandidate) ? currencyCandidate : COUNTRIES[country].currency;
   const displayName = String(metadata.full_name || metadata.name || raw.email?.split('@')[0] || raw.phone || 'Mi cuenta');
   return {
     id: raw.id,
@@ -213,11 +218,50 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setLoading(false);
         return;
       }
-      setUser(userFromSupabase(session.user));
+      const normalizedUser = userFromSupabase(session.user);
+      let countryFromRegistration: CountryCode | undefined;
+      let shouldUpdateOAuthMetadata = false;
+      try {
+        const pendingCountry = sessionStorage.getItem(GOOGLE_COUNTRY_KEY) as CountryCode | null;
+        const createdAt = Date.parse(session.user.created_at);
+        const isNewGoogleAccount = session.user.app_metadata?.provider === 'google'
+          && Number.isFinite(createdAt)
+          && Date.now() - createdAt >= 0
+          && Date.now() - createdAt < 10 * 60_000;
+        if (pendingCountry && isNewGoogleAccount && isCountryCode(pendingCountry)) {
+          countryFromRegistration = pendingCountry;
+          normalizedUser.country = pendingCountry;
+          const metadataCurrency = String(session.user.user_metadata?.currency || '');
+          const hasSavedCurrency = ['VES', 'COP', 'PEN', 'USD'].includes(metadataCurrency);
+          normalizedUser.currency = session.user.user_metadata?.country === pendingCountry && hasSavedCurrency
+            ? metadataCurrency as CurrencyCode
+            : COUNTRIES[pendingCountry].currency;
+          shouldUpdateOAuthMetadata = session.user.user_metadata?.country !== pendingCountry
+            || session.user.user_metadata?.currency !== normalizedUser.currency;
+        } else sessionStorage.removeItem(GOOGLE_COUNTRY_KEY);
+      } catch {
+        // The country suggestion is optional; OAuth continues if session storage is unavailable.
+      }
+      setUser((current) => {
+        if (current?.id === normalizedUser.id) {
+          normalizedUser.country = current.country;
+          normalizedUser.currency = current.currency;
+        }
+        return normalizedUser;
+      });
       setSessionStatus((current) => current === 'active' && activeSessionIdRef.current === readSessionId(session.access_token) ? 'active' : 'registering');
       window.setTimeout(() => {
         if (!mounted) return;
-        void activateSession(session).finally(() => { if (mounted) setLoading(false); });
+        void activateSession(session).then((activation) => {
+          if (mounted) setLoading(false);
+          if (activation.active && countryFromRegistration) {
+            if (shouldUpdateOAuthMetadata) {
+              const currency = normalizedUser.currency;
+              void client.auth.updateUser({ data: { country: countryFromRegistration, currency } }).catch(() => { /* Finance settings still persist the selected country. */ });
+            }
+            void Promise.resolve(client.from('profiles').update({ country: countryFromRegistration, currency: normalizedUser.currency }).eq('id', session.user.id)).catch(() => { /* Finance settings still persist the selected country. */ });
+          }
+        }).catch(() => { if (mounted) setLoading(false); });
       }, 0);
     };
     client.auth.getSession().then(({ data }) => receiveSession(data.session)).catch(() => {
@@ -364,17 +408,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return { message: 'Sesión local iniciada en este dispositivo.' };
   };
 
-  const signInWithGoogle = async (redirectTo: string): Promise<AuthResult> => {
+  const signInWithGoogle = async (redirectTo: string, country?: CountryCode): Promise<AuthResult> => {
     const client = supabase;
     if (!client) return { error: 'Configura Supabase Auth antes de iniciar sesión con Google.' };
     getDeviceId();
     try {
+      try {
+        if (country && isCountryCode(country)) sessionStorage.setItem(GOOGLE_COUNTRY_KEY, country);
+        else sessionStorage.removeItem(GOOGLE_COUNTRY_KEY);
+      } catch { /* Country is optional; OAuth still works when session storage is disabled. */ }
       const { error } = await client.auth.signInWithOAuth({
         provider: 'google',
         options: { redirectTo, queryParams: { prompt: 'select_account' } },
       });
+      if (error) {
+        try { sessionStorage.removeItem(GOOGLE_COUNTRY_KEY); } catch { /* OAuth failure does not depend on browser storage. */ }
+      }
       return error ? { error: error.message } : { message: 'Conectando con Google…' };
     } catch {
+      try { sessionStorage.removeItem(GOOGLE_COUNTRY_KEY); } catch { /* OAuth remains available without this preference */ }
       return { error: 'No se pudo iniciar Google OAuth. Verifica que el proveedor Google esté habilitado en Supabase.' };
     }
   };
@@ -465,6 +517,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const updateUser = (patch: Partial<AppUser>) => {
+    if (patch.country) {
+      try { sessionStorage.removeItem(GOOGLE_COUNTRY_KEY); } catch { /* The explicit country choice is also saved in Finance settings. */ }
+    }
     setUser((current) => {
       if (!current) return current;
       const next = { ...current, ...patch };

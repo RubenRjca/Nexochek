@@ -14,7 +14,7 @@ const initialPlans: LandingPlan[] = plans.map((plan) => ({ ...plan }));
 const faq = [
   { q: '¿Nexochek es solo para repartidores?', a: 'No. Está pensado para cualquier persona que genera ingresos en movimiento: delivery, mototaxi, transporte, encomiendas, servicios propios y trabajos por cuenta propia.' },
   { q: '¿Tengo que descargar una aplicación?', a: 'Nexochek se instala desde el navegador como una PWA independiente. En Android puedes instalarla desde Chrome; en iPhone, desde Safari con Compartir → Añadir a pantalla de inicio.' },
-  { q: '¿En qué países está disponible?', a: 'La experiencia inicial contempla Venezuela (VES), Colombia (COP) y Perú (PEN). En Ajustes puedes cambiar el país y personalizar una tasa de referencia manual.' },
+  { q: '¿En qué países está disponible?', a: 'La experiencia inicial contempla Venezuela (VES), Colombia (COP) y Perú (PEN), con catálogos y métodos de pago locales. En Ajustes puedes cambiar el país, elegir USD como moneda de trabajo y editar la tasa de referencia.' },
   { q: '¿Cómo se calcula la ganancia libre?', a: 'Se suman cobros y propinas, y se descuentan los gastos que registres, las comisiones de tus plataformas y, si lo configuras, el costo operativo por kilómetro.' },
   { q: '¿Qué pasa si no tengo internet en la calle?', a: 'La app está preparada para PWA y caché local. En el modo de prueba tus movimientos quedan guardados en el dispositivo; con Supabase configurado se sincronizan al recuperar conexión.' },
   { q: '¿Cómo se valida una invitación?', a: 'La bonificación de siete días se habilita cuando la cuenta invitada registra al menos cinco movimientos nuevos de una unidad de su moneda cada uno, incluidos tres ingresos que sumen cinco unidades, en tres fechas UTC y durante al menos 48 horas. Las cuentas que comparten una instalación no reciben recompensa entre sí. La prueba usa un identificador aleatorio del navegador, no una huella física.' },
@@ -30,7 +30,7 @@ const highlights = [
 const comparisonRows = [
   { feature: 'Registro de ingresos, propinas, gastos y notas', nexochek: 'Incluido', other: 'Varía por producto' },
   { feature: 'Ganancia neta con comisiones y costo por km', nexochek: 'Configurable', other: 'Depende de la app' },
-  { feature: 'VES · COP · PEN y tasa manual editable', nexochek: 'Incluido', other: 'Disponibilidad variable' },
+  { feature: 'VES · COP · PEN, USD opcional y tasa manual editable', nexochek: 'Incluido', other: 'Disponibilidad variable' },
   { feature: 'Canales propios con color e insignia', nexochek: 'Editable', other: 'Puede requerir ajustes' },
   { feature: 'Metas diaria/semanal y semana configurable', nexochek: 'Incluido', other: 'Varía por producto' },
   { feature: 'Sin claves de apps externas ni rastreo GPS', nexochek: 'Diseñado así', other: 'Política de cada proveedor' },

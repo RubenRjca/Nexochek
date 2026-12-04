@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { Activity, ArrowDownLeft, BadgePercent, Clock3, Footprints, Sparkles, TrendingUp } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
 import { getWeekBuckets } from '../lib/analytics';
-import { formatMoney, formatShortDate, localDateKey, sumMovements } from '../lib/format';
+import { formatMoney, formatShortDate, localDateKey, movementAmountInSettings, sumMovements } from '../lib/format';
 
 export default function AnalyticsPage() {
   const { data } = useFinance();
@@ -11,16 +11,17 @@ export default function AnalyticsPage() {
   const week = getWeekBuckets(rows, data.settings);
   const recentWeek = rows.filter((movement) => Date.now() - new Date(movement.createdAt).getTime() <= 7 * 24 * 60 * 60 * 1000);
   const trips = recentWeek.filter((movement) => movement.type === 'income');
-  const perTrip = trips.length ? trips.reduce((sum, movement) => sum + movement.amount + movement.tip, 0) / trips.length : 0;
+  const perTrip = trips.length ? trips.reduce((sum, movement) => sum + movementAmountInSettings(movement, movement.amount + movement.tip, data.settings), 0) / trips.length : 0;
   const activeDays = week.filter((day) => day.records > 0);
   const bestDay = activeDays.length ? activeDays.reduce((best, current) => current.net > best.net ? current : best) : null;
-  const totalCommission = rows.filter((movement) => movement.type === 'income').reduce((sum, movement) => sum + movement.amount * (movement.commissionRate ?? data.settings.platforms.find((platform) => platform.id === movement.platformId)?.commission ?? 0) / 100, 0);
+  const totalCommission = rows.filter((movement) => movement.type === 'income').reduce((sum, movement) => sum + movementAmountInSettings(movement, movement.amount * (movement.commissionRate ?? data.settings.platforms.find((platform) => platform.id === movement.platformId)?.commission ?? 0) / 100, data.settings), 0);
   const platformStats = useMemo(() => data.settings.platforms.map((platform) => {
     const activity = rows.filter((movement) => movement.type === 'income' && movement.platformId === platform.id);
-    const gross = activity.reduce((sum, movement) => sum + movement.amount + movement.tip, 0);
+    const gross = activity.reduce((sum, movement) => sum + movementAmountInSettings(movement, movement.amount + movement.tip, data.settings), 0);
     const km = activity.reduce((sum, movement) => sum + (movement.km || 0), 0);
-    return { ...platform, count: activity.length, gross, km, net: activity.reduce((sum, movement) => sum + movement.amount + movement.tip - movement.amount * (movement.commissionRate ?? platform.commission) / 100, 0), kmRate: km ? gross / km : 0 };
-  }).filter((platform) => platform.count).sort((a, b) => b.net - a.net), [data.settings.platforms, rows]);
+    const net = activity.reduce((sum, movement) => sum + movementAmountInSettings(movement, movement.amount + movement.tip - movement.amount * (movement.commissionRate ?? platform.commission) / 100, data.settings), 0);
+    return { ...platform, count: activity.length, gross, km, net, kmRate: km ? gross / km : 0 };
+  }).filter((platform) => platform.count).sort((a, b) => b.net - a.net), [data.settings, rows]);
   const maxNet = Math.max(1, ...week.map((day) => Math.max(0, day.net)));
   const incomeByDay = new Map<string, typeof recentWeek>();
   recentWeek.filter((movement) => movement.type === 'income').forEach((movement) => {
@@ -32,7 +33,7 @@ export default function AnalyticsPage() {
     const span = times.length > 1 ? (Math.max(...times) - Math.min(...times)) / 3_600_000 : 1;
     return hours + Math.max(1, span);
   }, 0);
-  const revenuePerHour = totalLoggedHours ? recentWeek.filter((movement) => movement.type === 'income').reduce((sum, movement) => sum + movement.amount + movement.tip, 0) / totalLoggedHours : 0;
+  const revenuePerHour = totalLoggedHours ? recentWeek.filter((movement) => movement.type === 'income').reduce((sum, movement) => sum + movementAmountInSettings(movement, movement.amount + movement.tip, data.settings), 0) / totalLoggedHours : 0;
 
   return <>
     <div className="page-heading"><div><div className="date-overline"><span className="date-pulse" />LECTURA DE TU ACTIVIDAD</div><h1>Lo que dicen <span>tus datos.</span></h1><p>Una mirada simple a cómo rinde tu esfuerzo.</p></div><div className="analytics-period-pill"><Activity size={15} /> Resumen de tu actividad</div></div>

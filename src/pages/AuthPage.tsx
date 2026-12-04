@@ -4,10 +4,10 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Brand } from '../components/Brand';
 import { useAuth } from '../context/AuthContext';
 import { COUNTRIES } from '../data/defaults';
+import { detectCountry } from '../lib/countryDetection';
 import type { CountryCode } from '../types';
 
 const turnstileSiteKey = import.meta.env.VITE_TURNSTILE_SITE_KEY?.trim() || '';
-const googleOAuthEnabled = import.meta.env.VITE_GOOGLE_OAUTH_ENABLED?.trim().toLowerCase() === 'true';
 
 export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const isRegister = mode === 'register';
@@ -18,6 +18,8 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [country, setCountry] = useState<CountryCode>('VE');
+  const [countrySource, setCountrySource] = useState('');
+  const countryTouched = useRef(false);
   const [phoneChannel, setPhoneChannel] = useState<'sms' | 'whatsapp'>('sms');
   const [captchaToken, setCaptchaToken] = useState('');
   const [captchaError, setCaptchaError] = useState('');
@@ -32,6 +34,19 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
     : '');
   const requestedNext = new URLSearchParams(location.search).get('next');
   const next = requestedNext && requestedNext.startsWith('/') && !requestedNext.startsWith('//') && !requestedNext.includes('\\') ? requestedNext : '/app';
+
+  useEffect(() => {
+    if (!isRegister) return;
+    let active = true;
+    let timeZone = '';
+    try { timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { /* The country can always be selected manually. */ }
+    void detectCountry(timeZone).then((suggestion) => {
+      if (!active) return;
+      if (!countryTouched.current && suggestion.country) setCountry(suggestion.country);
+      setCountrySource(suggestion.source);
+    });
+    return () => { active = false; };
+  }, [isRegister]);
 
   useEffect(() => {
     if (!isConfigured || !turnstileSiteKey) return;
@@ -110,8 +125,7 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
 
   const continueWithGoogle = async () => {
     setBusy(true); setError(''); setMessage('');
-    const redirectPath = isRegister ? '/bienvenida' : next;
-    const result = await signInWithGoogle(`${window.location.origin}${redirectPath}`);
+    const result = await signInWithGoogle(`${window.location.origin}/app`, isRegister ? country : undefined);
     setBusy(false);
     if (result.error) {
       setError(/unsupported provider|provider is not enabled/i.test(result.error)
@@ -127,7 +141,7 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
           <div className="field-group"><label htmlFor="auth-identifier">Correo o teléfono / WhatsApp</label><div className="auth-input-wrap"><Mail size={16} /><input id="auth-identifier" type="text" autoComplete="username" placeholder="tu@correo.com o +58 412…" value={identifier} onChange={(event) => setIdentifier(event.target.value)} required /></div><span className="field-hint"><Smartphone size={12} /> Puedes usar correo o número con código de país.</span></div>
           {isRegister && identifier.trim() && !identifier.includes('@') && <div className="field-group"><label htmlFor="auth-phone-channel">Canal para el código de verificación</label><select id="auth-phone-channel" value={phoneChannel} onChange={(event) => setPhoneChannel(event.target.value as 'sms' | 'whatsapp')}><option value="sms">SMS</option><option value="whatsapp">WhatsApp</option></select><span className="field-hint">El canal debe estar habilitado en tu proyecto Supabase Auth.</span></div>}
           <div className="field-group"><div className="label-row"><label htmlFor="auth-password">Contraseña</label>{!isRegister && <button className="text-link-button" type="button" onClick={() => setMessage('Para restablecer la contraseña, solicita un enlace desde tu correo en la versión conectada a Supabase.')}>¿La olvidaste?</button>}</div><div className="auth-input-wrap"><LockKeyhole size={16} /><input id="auth-password" type={showPassword ? 'text' : 'password'} autoComplete={isRegister ? 'new-password' : 'current-password'} placeholder={isRegister ? 'Al menos 8 caracteres' : 'Tu contraseña'} value={password} onChange={(event) => setPassword(event.target.value)} minLength={isRegister ? 8 : undefined} required /><button type="button" className="password-toggle" aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'} onClick={() => setShowPassword((value) => !value)}>{showPassword ? <EyeOff size={16} /> : <Eye size={16} />}</button></div></div>
-          {isRegister && <div className="field-group"><label htmlFor="auth-country">País y moneda de trabajo</label><select id="auth-country" value={country} onChange={(event) => setCountry(event.target.value as CountryCode)}>{(Object.entries(COUNTRIES) as [CountryCode, typeof COUNTRIES['VE']][]).map(([code, details]) => <option key={code} value={code}>{details.flag} {details.label} · {details.currency}</option>)}</select></div>}
+          {isRegister && <div className="field-group"><label htmlFor="auth-country">País y moneda de trabajo</label><select id="auth-country" value={country} onChange={(event) => { countryTouched.current = true; setCountrySource('manual'); setCountry(event.target.value as CountryCode); }}>{(Object.entries(COUNTRIES) as [CountryCode, typeof COUNTRIES['VE']][]).map(([code, details]) => <option key={code} value={code}>{details.flag} {details.label} · {details.currency}</option>)}</select><span className="field-hint">{countrySource === 'manual' ? 'Selección editable. No usamos GPS.' : countrySource === 'timezone-disambiguated' ? 'Sugerencia de red y zona horaria; no usamos GPS. Puedes cambiarla.' : countrySource === 'vercel' ? 'Sugerencia por región de conexión; puedes cambiarla. No usamos GPS.' : countrySource === 'timezone' ? 'Sugerencia por zona horaria del dispositivo; puedes cambiarla. No usamos GPS.' : 'Sin GPS: sugerencia de país opcional, siempre editable.'}</span></div>}
           {isRegister && <div className="field-group"><label htmlFor="auth-referral">Código de invitación <span className="optional-label">opcional</span></label><div className="auth-input-wrap"><Sparkles size={16} /><input id="auth-referral" type="text" autoComplete="off" maxLength={17} placeholder="NEXO-123ABC" value={referralCode} onChange={(event) => setReferralCode(event.target.value.toUpperCase())} /></div><span className="field-hint">Si alguien te invitó, sus días de regalo quedan asociados a tu cuenta.</span></div>}
           {isConfigured && turnstileSiteKey && <div className="auth-turnstile-wrap"><div className="auth-turnstile" ref={captchaContainer} /><span>Verificación anti-bots protegida por Cloudflare Turnstile.</span></div>}
           {captchaError && <div className="auth-feedback error-feedback" role="alert">{captchaError}</div>}
@@ -136,11 +150,11 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
         </form>
         <div className="auth-switch">{isRegister ? '¿Ya tienes cuenta?' : '¿Primera vez aquí?'} <Link to={isRegister ? '/login' : '/registro'}>{isRegister ? 'Inicia sesión' : 'Crea tu cuenta'}</Link></div>
         <div className="auth-divider"><span />también puedes<span /></div>
-        {googleOAuthEnabled && <button className="button button-google" type="button" onClick={() => { void continueWithGoogle(); }} disabled={busy}>
+        <button className="button button-google" type="button" onClick={() => { void continueWithGoogle(); }} disabled={busy}>
           <svg aria-hidden="true" viewBox="0 0 48 48" width="18" height="18"><path fill="#4285F4" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.7h11c-.5 2.5-1.9 4.6-4.1 6v5h6.6c3.9-3.6 6.1-8.8 6.1-14.6z"/><path fill="#34A853" d="M24 44c5.5 0 10.1-1.8 13.5-4.9l-6.6-5c-1.8 1.2-4.1 1.9-6.9 1.9-5.3 0-9.8-3.6-11.4-8.4H5.8v5.2C9.2 39.4 16 44 24 44z"/><path fill="#FBBC05" d="M12.6 27.6a12 12 0 0 1 0-7.2v-5.2H5.8a20 20 0 0 0 0 17.6z"/><path fill="#EA4335" d="M24 11.8c3 0 5.7 1 7.8 3.1l5.8-5.8C34.1 5.7 29.5 4 24 4 16 4 9.2 8.6 5.8 15.2l6.8 5.2c1.6-4.8 6.1-8.6 11.4-8.6z"/></svg>
           Continuar con Google
-        </button>}
-        {googleOAuthEnabled && <div className="auth-divider"><span />o<span /></div>}
+        </button>
+        <div className="auth-divider"><span />o<span /></div>
         <button className="button button-demo" type="button" onClick={demo}><MessageCircle size={16} /> Explorar en modo demo</button>
         <p className="auth-privacy">Al continuar, aceptas nuestros <Link to="/terminos">Términos</Link> y <Link to="/privacidad">Política de privacidad</Link>.</p>
         <div className="auth-storage"><span className={`storage-pip${isConfigured ? ' storage-cloud' : ''}`} />{isConfigured ? 'Conexión segura con Supabase' : 'Modo local · datos de prueba en este dispositivo'}</div>

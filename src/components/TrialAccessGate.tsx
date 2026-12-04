@@ -33,10 +33,11 @@ export function TrialAccessGate({ error }: { error?: string }) {
         ? 'No abrimos el panel hasta confirmar de forma segura tu estado de prueba. Reintenta cuando tengas conexión; tus registros seguirán protegidos.'
         : 'Para continuar usando el panel privado, activa un Pase Pago. Tu cuenta y los datos guardados permanecen asociados a tu usuario.'}</p>
       {!validationFailure && trial?.startedElsewhere && <div className="trial-gate-notice trial-source-device-notice"><TimerReset size={17} /><span>Este acceso comparte una prueba iniciada antes con otra cuenta o instalación. Su vencimiento original fue {sourceExpiry || 'fijado por el servidor'}; cambiar de equipo o de cuenta no reinicia el periodo.</span></div>}
-      {!validationFailure && <div className="trial-gate-notice"><CreditCard size={17} /><span>Consulta los planes disponibles. La activación digital del pago debe completarse en un flujo de compra habilitado por Nexochek.</span></div>}
+      {!validationFailure && <div className="trial-gate-notice"><CreditCard size={17} /><span>Elige un Pase y el método de pago disponible para tu país. Nexochek solo lo activa después de recibir una confirmación validada en el servidor.</span></div>}
       {validationFailure && (error || trialError) && <p className="trial-gate-error" role="alert">{error || trialError}</p>}
       <div className="trial-gate-actions">
-        {validationFailure ? <button className="button button-primary button-large" type="button" onClick={() => { void retry(); }} disabled={retrying}><RefreshCw size={16} />{retrying ? 'Verificando…' : 'Reintentar validación'}</button> : <Link className="button button-primary button-large" to="/#planes"><CreditCard size={16} />Ver Pases Pago</Link>}
+        {validationFailure ? <button className="button button-primary button-large" type="button" onClick={() => { void retry(); }} disabled={retrying}><RefreshCw size={16} />{retrying ? 'Verificando…' : 'Reintentar validación'}</button> : <Link className="button button-primary button-large" to="/app/activate"><CreditCard size={16} />Activar Pase Pago</Link>}
+        {validationFailure && user && <Link className="button button-primary button-large" to="/app/activate"><CreditCard size={16} />Ir a Activar Pase</Link>}
         <Link className="button button-soft button-large" to="/"><ArrowLeft size={15} />Volver al sitio público</Link>
         {user && <button className="trial-signout" type="button" onClick={() => { void leave(); }}><LogOut size={14} />Cerrar sesión</button>}
       </div>

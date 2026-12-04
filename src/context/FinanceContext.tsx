@@ -1,11 +1,16 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { DEFAULT_SETTINGS, emptyFinanceData, makeSampleMovements } from '../data/defaults';
+import { COUNTRIES, DEFAULT_SETTINGS, emptyFinanceData, makeSampleMovements, platformsForCountry } from '../data/defaults';
 import { useAuth } from './AuthContext';
 import { supabase } from '../lib/supabase';
-import type { FinanceData, Movement, MovementType, PaymentMethod, ThemeMode, UserSettings } from '../types';
+import { getReferenceRate } from '../lib/format';
+import type { CurrencyCode, FinanceData, Movement, MovementType, PaymentMethod, ThemeMode, UserSettings } from '../types';
 
 const STORAGE_PREFIX = 'nexochek.finance.';
 const PUBLIC_THEME_KEY = 'nexochek.public-theme.v1';
+
+function isCurrencyCode(value: unknown): value is CurrencyCode {
+  return value === 'VES' || value === 'COP' || value === 'PEN' || value === 'USD';
+}
 
 function readPublicTheme(): ThemeMode {
   try {
@@ -33,6 +38,7 @@ interface FinanceContextValue {
   setTheme: (theme: ThemeMode) => void;
   toggleTheme: () => void;
   addMovement: (input: MovementInput) => Movement;
+  updateMovement: (id: string, input: MovementInput) => void;
   removeMovement: (id: string) => void;
   exportBackup: () => void;
   resetDemo: () => void;
@@ -49,12 +55,34 @@ function loadLocal(userId: string, country: 'VE' | 'CO' | 'PE', demo: boolean): 
     const raw = localStorage.getItem(storageKey(userId));
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<FinanceData>;
-      const fallback = emptyFinanceData(country, demo);
+      const savedCountry = parsed.settings?.country === 'CO' || parsed.settings?.country === 'PE' || parsed.settings?.country === 'VE' ? parsed.settings.country : country;
+      const fallback = emptyFinanceData(savedCountry, demo);
+      const savedCurrency = isCurrencyCode(parsed.settings?.currency) ? parsed.settings.currency : fallback.settings.currency;
+      const savedPlatforms = Array.isArray(parsed.settings?.platforms) ? parsed.settings.platforms : fallback.settings.platforms;
+      const savedMovements = Array.isArray(parsed.movements) ? parsed.movements as Movement[] : fallback.movements;
+      const movements = savedMovements.map((movement) => {
+        const legacyCurrency = savedCurrency === 'USD'
+          ? Number(movement.exchangeRate) === 1 ? 'USD' : COUNTRIES[savedCountry].currency
+          : savedCurrency;
+        const movementCurrency = isCurrencyCode(movement.currency) ? movement.currency : legacyCurrency;
+        const exchangeRate = Number(movement.exchangeRate);
+        return {
+          ...movement,
+          currency: movementCurrency,
+          exchangeRate: Number.isFinite(exchangeRate) && exchangeRate > 0 ? exchangeRate : getReferenceRate(movementCurrency),
+        };
+      });
       return {
         ...fallback,
         ...parsed,
-        settings: { ...fallback.settings, ...(parsed.settings || {}) },
-        movements: Array.isArray(parsed.movements) ? parsed.movements : fallback.movements,
+        settings: {
+          ...fallback.settings,
+          ...(parsed.settings || {}),
+          country: savedCountry,
+          currency: savedCurrency,
+          platforms: platformsForCountry(savedCountry, savedPlatforms),
+        },
+        movements,
         theme: parsed.theme === 'dark' ? 'dark' : 'light',
         pendingSyncIds: Array.isArray(parsed.pendingSyncIds) ? parsed.pendingSyncIds : [],
         pendingDeleteIds: Array.isArray(parsed.pendingDeleteIds) ? parsed.pendingDeleteIds : [],
@@ -79,7 +107,9 @@ async function fetchAllMovements(client: NonNullable<typeof supabase>, userId: s
   }
 }
 
-function mapRemoteMovement(row: Record<string, unknown>): Movement {
+function mapRemoteMovement(row: Record<string, unknown>, fallbackCurrency: CurrencyCode): Movement {
+  const currency = isCurrencyCode(row.currency) ? row.currency : fallbackCurrency;
+  const exchangeRate = Number(row.exchange_rate);
   return {
     id: String(row.id),
     type: row.kind === 'expense' ? 'expense' : 'income',
@@ -87,12 +117,13 @@ function mapRemoteMovement(row: Record<string, unknown>): Movement {
     tip: Number(row.tip_amount || 0),
     platformId: String(row.platform_key || 'particular'),
     paymentMethod: (row.payment_method || 'cash') as PaymentMethod,
+    currency,
     category: typeof row.category === 'string' ? row.category : undefined,
     km: row.kilometers == null ? undefined : Number(row.kilometers),
     note: typeof row.note === 'string' ? row.note : undefined,
     createdAt: String(row.created_at || new Date().toISOString()),
     commissionRate: Number(row.commission_rate || 0),
-    exchangeRate: Number(row.exchange_rate || 0),
+    exchangeRate: Number.isFinite(exchangeRate) && exchangeRate > 0 ? exchangeRate : getReferenceRate(currency),
   };
 }
 
@@ -113,6 +144,7 @@ function movementPayload(movement: Movement, fallbackRate: number) {
     p_platform_key: movement.platformId,
     p_payment_method: movement.paymentMethod,
     p_category: movement.category || null,
+    p_currency: movement.currency,
     p_kilometers: movement.km ?? null,
     p_note: movement.note || null,
     p_commission_rate: movement.commissionRate ?? 0,
@@ -164,26 +196,36 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         client.from('goals').select('*').eq('user_id', user.id),
       ]);
       if (cancelled) return;
+      let pendingOAuthCountry: UserSettings['country'] | undefined;
+      try {
+        const savedCountry = sessionStorage.getItem('nexochek.google-oauth-country');
+        if (savedCountry === 'VE' || savedCountry === 'CO' || savedCountry === 'PE') pendingOAuthCountry = savedCountry;
+      } catch { /* Country can still be changed from Settings. */ }
       setData((current) => {
         let remoteSettings = current.settings;
         if (settingsResult.data && !settingsResult.error) {
           const row = settingsResult.data;
+          const remoteCountry = pendingOAuthCountry || (row.country === 'CO' || row.country === 'PE' || row.country === 'VE' ? row.country : current.settings.country);
+          const remoteCurrency = pendingOAuthCountry ? current.settings.currency : ['VES', 'COP', 'PEN', 'USD'].includes(String(row.currency)) ? row.currency as UserSettings['currency'] : current.settings.currency;
+          const remoteExchangeRate = pendingOAuthCountry
+            ? current.settings.currency === COUNTRIES[pendingOAuthCountry].currency ? COUNTRIES[pendingOAuthCountry].initialRate : current.settings.exchangeRate
+            : Number(row.exchange_rate ?? current.settings.exchangeRate);
           remoteSettings = {
             ...current.settings,
-            country: row.country as UserSettings['country'],
-            currency: row.currency as UserSettings['currency'],
-            exchangeRate: Number(row.exchange_rate ?? current.settings.exchangeRate),
-            dailyGoal: Number(row.daily_goal ?? current.settings.dailyGoal),
-            weeklyGoal: Number(row.weekly_goal ?? current.settings.weeklyGoal),
+            country: remoteCountry,
+            currency: remoteCurrency,
+            exchangeRate: remoteExchangeRate,
+            dailyGoal: pendingOAuthCountry ? current.settings.dailyGoal : Number(row.daily_goal ?? current.settings.dailyGoal),
+            weeklyGoal: pendingOAuthCountry ? current.settings.weeklyGoal : Number(row.weekly_goal ?? current.settings.weeklyGoal),
             weekStartsOn: (Number(row.week_starts_on) === 0 ? 0 : 1) as 0 | 1,
             vehicleType: String(row.vehicle_type || current.settings.vehicleType),
             wearCostPerKm: Number(row.wear_cost_per_km || 0),
-            platforms: Array.isArray(row.platforms) ? row.platforms as UserSettings['platforms'] : current.settings.platforms,
+            platforms: platformsForCountry(remoteCountry, Array.isArray(row.platforms) ? row.platforms as UserSettings['platforms'] : current.settings.platforms),
             reminder: String(row.reminder || ''),
             reminderDate: String(row.reminder_date || ''),
           };
         }
-        const goalRows = !goalsResult.error && Array.isArray(goalsResult.data) ? goalsResult.data as Array<{ period: string; amount: number }> : [];
+        const goalRows = !pendingOAuthCountry && !goalsResult.error && Array.isArray(goalsResult.data) ? goalsResult.data as Array<{ period: string; amount: number }> : [];
         const daily = goalRows.find((goal) => goal.period === 'daily')?.amount;
         const weekly = goalRows.find((goal) => goal.period === 'weekly')?.amount;
         if (daily !== undefined) remoteSettings = { ...remoteSettings, dailyGoal: Number(daily) };
@@ -194,7 +236,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
           const pendingSync = new Set(current.pendingSyncIds);
           const pendingDeletes = new Set(current.pendingDeleteIds);
           const merged = new Map<string, Movement>();
-          movementsResult.data.map((row) => mapRemoteMovement(row as Record<string, unknown>))
+          movementsResult.data.map((row) => mapRemoteMovement(row as Record<string, unknown>, current.settings.currency))
             .filter((movement) => !pendingSync.has(movement.id) && !pendingDeletes.has(movement.id))
             .forEach((movement) => merged.set(movement.id, movement));
           current.movements.filter((movement) => pendingSync.has(movement.id)).forEach((movement) => merged.set(movement.id, movement));
@@ -257,7 +299,13 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
           { user_id: user.id, period: 'weekly', amount: settings.weeklyGoal, currency: settings.currency },
         ], { onConflict: 'user_id,period' }),
       ]);
-      if (!cancelled && results.some((result) => result.error)) retryTimer = window.setTimeout(() => setSyncPulse((pulse) => pulse + 1), 5_000);
+      if (cancelled) return;
+      if (results.some((result) => result.error)) retryTimer = window.setTimeout(() => setSyncPulse((pulse) => pulse + 1), 5_000);
+      else {
+        try {
+          if (sessionStorage.getItem('nexochek.google-oauth-country')) sessionStorage.removeItem('nexochek.google-oauth-country');
+        } catch { /* The server copy is already saved; unavailable session storage is harmless. */ }
+      }
     };
     void synchronizeSettings();
     return () => { cancelled = true; if (retryTimer) window.clearTimeout(retryTimer); };
@@ -320,6 +368,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       tip: input.type === 'income' ? input.tip || 0 : 0,
       platformId: input.platformId,
       paymentMethod: input.paymentMethod,
+      currency: data.settings.currency,
       category: input.category,
       km: input.km,
       note: input.note,
@@ -334,17 +383,41 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       pendingSyncIds: shouldSync ? [...new Set([...current.pendingSyncIds, id])] : current.pendingSyncIds,
     }));
     return movement;
-  }, [data.settings.platforms, data.settings.exchangeRate, user]);
+  }, [data.settings.platforms, data.settings.currency, data.settings.exchangeRate, user]);
+
+  const updateMovement = useCallback((id: string, input: MovementInput) => {
+    const shouldSync = Boolean(user && !user.isDemo && supabase);
+    setData((current) => {
+      const existing = current.movements.find((movement) => movement.id === id);
+      if (!existing) return current;
+      const platform = current.settings.platforms.find((item) => item.id === input.platformId);
+      const updated: Movement = {
+        ...existing,
+        ...input,
+        id,
+        tip: input.type === 'income' ? input.tip || 0 : 0,
+        createdAt: input.createdAt || existing.createdAt,
+        commissionRate: platform?.commission ?? existing.commissionRate ?? 0,
+        currency: current.settings.currency,
+        exchangeRate: current.settings.exchangeRate,
+      };
+      return {
+        ...current,
+        movements: current.movements.map((movement) => movement.id === id ? updated : movement),
+        pendingSyncIds: shouldSync ? [...new Set([...current.pendingSyncIds, id])] : current.pendingSyncIds,
+        pendingDeleteIds: current.pendingDeleteIds.filter((pendingId) => pendingId !== id),
+      };
+    });
+  }, [user]);
 
   const removeMovement = useCallback((id: string) => {
     const shouldSync = Boolean(user && !user.isDemo && supabase);
     setData((current) => {
-      const wasPending = current.pendingSyncIds.includes(id);
       return {
         ...current,
         movements: current.movements.filter((movement) => movement.id !== id),
         pendingSyncIds: current.pendingSyncIds.filter((pendingId) => pendingId !== id),
-        pendingDeleteIds: shouldSync && !wasPending ? [...new Set([...current.pendingDeleteIds, id])] : current.pendingDeleteIds,
+        pendingDeleteIds: shouldSync ? [...new Set([...current.pendingDeleteIds, id])] : current.pendingDeleteIds,
       };
     });
   }, [user]);
@@ -362,13 +435,13 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
 
   const resetDemo = useCallback(() => {
     const fresh = emptyFinanceData(user?.country || 'VE', true);
-    fresh.movements = makeSampleMovements();
-    fresh.settings = { ...DEFAULT_SETTINGS, country: fresh.settings.country, currency: fresh.settings.currency, exchangeRate: fresh.settings.exchangeRate };
+    fresh.movements = makeSampleMovements(fresh.settings.country);
+    fresh.settings = { ...DEFAULT_SETTINGS, country: fresh.settings.country, currency: fresh.settings.currency, exchangeRate: fresh.settings.exchangeRate, platforms: fresh.settings.platforms };
     setData(fresh);
   }, [user?.country]);
 
   const visibleData = useMemo(() => user && dataOwnerId !== user.id ? emptyFinanceData(user.country, Boolean(user.isDemo)) : data, [data, dataOwnerId, user?.id, user?.country, user?.isDemo]);
-  const value = useMemo(() => ({ data: visibleData, updateSettings, setTheme, toggleTheme, addMovement, removeMovement, exportBackup, resetDemo }), [visibleData, updateSettings, setTheme, toggleTheme, addMovement, removeMovement, exportBackup, resetDemo]);
+  const value = useMemo(() => ({ data: visibleData, updateSettings, setTheme, toggleTheme, addMovement, updateMovement, removeMovement, exportBackup, resetDemo }), [visibleData, updateSettings, setTheme, toggleTheme, addMovement, updateMovement, removeMovement, exportBackup, resetDemo]);
   return <FinanceContext.Provider value={value}>{children}</FinanceContext.Provider>;
 }
 
