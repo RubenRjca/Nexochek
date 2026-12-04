@@ -1,0 +1,138 @@
+/* Persistently re-orderable Today dashboard cards. */
+.today-layout-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 10px;
+  padding: 11px 13px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--surface);
+  box-shadow: var(--shadow-small);
+}
+.today-layout-tools > div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+}
+.today-layout-tools strong {
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 750;
+}
+.today-layout-tools span {
+  color: var(--muted);
+  font-size: 9px;
+  line-height: 1.45;
+}
+.today-order-reset {
+  display: inline-flex;
+  min-height: 34px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 10px;
+  color: var(--muted-strong);
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--surface-soft);
+  font-size: 9px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.today-order-reset:not(:disabled):hover {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 42%, var(--line));
+  background: var(--accent-weak);
+}
+.today-dashboard-cards {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 11px;
+}
+.today-dashboard-card {
+  position: relative;
+  min-width: 0;
+  border-radius: 15px;
+}
+.today-dashboard-card.is-dragging {
+  z-index: 2;
+  opacity: .68;
+}
+.today-dashboard-card.is-drop-before::before,
+.today-dashboard-card.is-drop-after::after {
+  position: absolute;
+  z-index: 8;
+  right: 7px;
+  left: 7px;
+  height: 3px;
+  border-radius: 99px;
+  background: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent);
+  content: '';
+  pointer-events: none;
+}
+.today-dashboard-card.is-drop-before::before { top: 27px; }
+.today-dashboard-card.is-drop-after::after { bottom: -7px; }
+.today-card-handlebar {
+  display: flex;
+  min-height: 30px;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0 4px;
+}
+.today-card-grip {
+  display: inline-flex;
+  min-height: 27px;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 0 8px;
+  color: var(--muted);
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  font-size: 9px;
+  font-weight: 680;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.today-card-grip > svg { color: var(--accent); }
+.today-card-grip:hover {
+  color: var(--text);
+  border-color: var(--line);
+  background: var(--surface);
+}
+.today-card-grip:active { cursor: grabbing; }
+.today-card-grip:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 42%, transparent); outline-offset: 2px; }
+.today-dashboard-card > .quick-company-panel,
+.today-dashboard-card > .quick-entry-panel,
+.today-dashboard-card > .today-net-section,
+.today-dashboard-card > .today-activity-panel,
+.today-dashboard-card > .today-financial-section,
+.today-dashboard-card > .today-weekly-panel {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+
+@media (max-width: 760px) {
+  .today-layout-tools { align-items: flex-start; padding: 10px; }
+  .today-layout-tools strong { font-size: 10px; }
+  .today-layout-tools span { font-size: 8px; }
+  .today-order-reset { min-height: 36px; padding-inline: 8px; font-size: 8px; }
+  .today-dashboard-cards { gap: 9px; }
+  .today-card-handlebar { min-height: 31px; }
+  .today-card-grip { min-height: 30px; padding-inline: 7px; font-size: 9px; }
+}
+
+@media (max-width: 420px) {
+  .today-layout-tools { flex-direction: column; }
+  .today-order-reset { align-self: flex-end; }
+  .today-dashboard-card.is-drop-before::before { top: 28px; }
+}

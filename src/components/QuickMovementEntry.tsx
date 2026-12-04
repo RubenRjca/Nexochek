@@ -1,6 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type FormEvent, type PointerEvent } from 'react';
 import { ArrowDownLeft, ArrowUpRight, Bike, Check, ChevronDown, CircleHelp, Clock3, Package, Plus, Settings2, Volume2, VolumeX } from 'lucide-react';
-import { useAuth } from '../context/AuthContext';
 import { useMobileKeypad } from '../hooks/useMobileKeypad';
 import { paymentOptions } from '../lib/paymentMethods';
 import type { PaymentMethod, UserSettings } from '../types';
@@ -8,31 +7,6 @@ import type { MovementDraft } from './MovementForm';
 import { NumericKeypad } from './NumericKeypad';
 
 const expenseCategories = ['Combustible', 'Peaje', 'Alimentación', 'Mantenimiento'];
-const SOUND_PREFERENCE_PREFIX = 'nexochek.confirmation-sound.';
-
-function playConfirmationSound() {
-  try {
-    const AudioContextConstructor = window.AudioContext || (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!AudioContextConstructor) return;
-    const context = new AudioContextConstructor();
-    const oscillator = context.createOscillator();
-    const gain = context.createGain();
-    const start = context.currentTime;
-    oscillator.type = 'sine';
-    oscillator.frequency.setValueAtTime(620, start);
-    oscillator.frequency.setValueAtTime(820, start + 0.055);
-    gain.gain.setValueAtTime(0.0001, start);
-    gain.gain.exponentialRampToValueAtTime(0.028, start + 0.012);
-    gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.14);
-    oscillator.connect(gain);
-    gain.connect(context.destination);
-    oscillator.start(start);
-    oscillator.stop(start + 0.15);
-    oscillator.onended = () => { void context.close(); };
-  } catch {
-    // Audio is only decorative; registration remains successful when playback is unavailable.
-  }
-}
 
 function paymentChipLabel(label: string, method: PaymentMethod) {
   if (method === 'cash') return 'Efectivo';
@@ -45,19 +19,19 @@ export function QuickMovementEntry({
   onPlatformChange,
   onSave,
   onOpenDetails,
+  onSoundChange,
 }: {
   settings: UserSettings;
   platformId: string;
   onPlatformChange: (id: string) => void;
   onSave: (draft: MovementDraft) => unknown;
   onOpenDetails: () => void;
+  onSoundChange: (enabled: boolean) => void;
 }) {
-  const { user } = useAuth();
   const formRef = useRef<HTMLFormElement>(null);
   const amountInputRef = useRef<HTMLInputElement>(null);
   const keypadId = useId();
-  const soundPreferenceKey = `${SOUND_PREFERENCE_PREFIX}${user?.id || 'anonymous'}`;
-  const [soundEnabled, setSoundEnabled] = useState(false);
+  const soundEnabled = settings.soundOnRegister;
   const [type, setType] = useState<'income' | 'expense'>('income');
   const [amount, setAmount] = useState('');
   const [keypadOpen, setKeypadOpen] = useState(false);
@@ -92,11 +66,6 @@ export function QuickMovementEntry({
   };
 
   useEffect(() => {
-    try { setSoundEnabled(localStorage.getItem(soundPreferenceKey) === 'enabled'); }
-    catch { setSoundEnabled(false); }
-  }, [soundPreferenceKey]);
-
-  useEffect(() => {
     if (!mobileKeypadEnabled) setKeypadOpen(false);
   }, [mobileKeypadEnabled]);
 
@@ -104,12 +73,7 @@ export function QuickMovementEntry({
     if (!methods.some((method) => method.id === paymentMethod)) setPaymentMethod('cash');
   }, [methods, paymentMethod]);
 
-  const toggleSound = () => {
-    const nextValue = !soundEnabled;
-    setSoundEnabled(nextValue);
-    try { localStorage.setItem(soundPreferenceKey, nextValue ? 'enabled' : 'muted'); }
-    catch { /* The per-device toggle still works for this screen. */ }
-  };
+  const toggleSound = () => onSoundChange(!soundEnabled);
 
   const clearMessages = () => {
     setError('');
@@ -169,7 +133,6 @@ export function QuickMovementEntry({
     });
     closeKeypad();
 
-    if (soundEnabled) playConfirmationSound();
     setAmount('');
     setTip('');
     setTipVisible(false);

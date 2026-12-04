@@ -3,13 +3,29 @@ import { COUNTRIES, DEFAULT_SETTINGS, emptyFinanceData, makeSampleMovements, pla
 import { useAuth } from './AuthContext';
 import { supabase } from '../lib/supabase';
 import { getReferenceRate } from '../lib/format';
-import type { CurrencyCode, FinanceData, Movement, MovementType, PaymentMethod, ThemeMode, UserSettings } from '../types';
+import { playConfirmationSound } from '../lib/confirmationSound';
+import type { CurrencyCode, FinanceData, Movement, MovementType, PaymentMethod, ThemeMode, ThemeSkin, UserSettings } from '../types';
 
 const STORAGE_PREFIX = 'nexochek.finance.';
 const PUBLIC_THEME_KEY = 'nexochek.public-theme.v1';
 
 function isCurrencyCode(value: unknown): value is CurrencyCode {
   return value === 'VES' || value === 'COP' || value === 'PEN' || value === 'USD';
+}
+
+function isThemeSkin(value: unknown): value is ThemeSkin {
+  return value === 'default' || value === 'emerald-carbon' || value === 'night-cobalt' || value === 'urban-ivory';
+}
+
+function readLegacySoundPreference(userId: string, fallback: boolean) {
+  try {
+    const value = localStorage.getItem(`nexochek.confirmation-sound.${userId}`);
+    if (value === 'enabled') return true;
+    if (value === 'muted') return false;
+  } catch {
+    // The preference can still be changed in the current session.
+  }
+  return fallback;
 }
 
 function readPublicTheme(): ThemeMode {
@@ -36,7 +52,9 @@ interface FinanceContextValue {
   data: FinanceData;
   updateSettings: (patch: Partial<UserSettings>) => void;
   setTheme: (theme: ThemeMode) => void;
+  setSkin: (skin: ThemeSkin) => void;
   toggleTheme: () => void;
+  movementRegistrationPulse: number;
   addMovement: (input: MovementInput) => Movement;
   updateMovement: (id: string, input: MovementInput) => void;
   removeMovement: (id: string) => void;
@@ -57,6 +75,7 @@ function loadLocal(userId: string, country: 'VE' | 'CO' | 'PE', demo: boolean): 
       const parsed = JSON.parse(raw) as Partial<FinanceData>;
       const savedCountry = parsed.settings?.country === 'CO' || parsed.settings?.country === 'PE' || parsed.settings?.country === 'VE' ? parsed.settings.country : country;
       const fallback = emptyFinanceData(savedCountry, demo);
+      const legacySoundPreference = readLegacySoundPreference(userId, fallback.settings.soundOnRegister);
       const savedCurrency = isCurrencyCode(parsed.settings?.currency) ? parsed.settings.currency : fallback.settings.currency;
       const savedPlatforms = Array.isArray(parsed.settings?.platforms) ? parsed.settings.platforms : fallback.settings.platforms;
       const savedMovements = Array.isArray(parsed.movements) ? parsed.movements as Movement[] : fallback.movements;
@@ -81,9 +100,12 @@ function loadLocal(userId: string, country: 'VE' | 'CO' | 'PE', demo: boolean): 
           country: savedCountry,
           currency: savedCurrency,
           platforms: platformsForCountry(savedCountry, savedPlatforms),
+          soundOnRegister: typeof parsed.settings?.soundOnRegister === 'boolean' ? parsed.settings.soundOnRegister : legacySoundPreference,
+          dailyPhrasesEnabled: typeof parsed.settings?.dailyPhrasesEnabled === 'boolean' ? parsed.settings.dailyPhrasesEnabled : fallback.settings.dailyPhrasesEnabled,
         },
         movements,
         theme: parsed.theme === 'dark' ? 'dark' : 'light',
+        skin: isThemeSkin(parsed.skin) ? parsed.skin : 'default',
         pendingSyncIds: Array.isArray(parsed.pendingSyncIds) ? parsed.pendingSyncIds : [],
         pendingDeleteIds: Array.isArray(parsed.pendingDeleteIds) ? parsed.pendingDeleteIds : [],
       };
@@ -92,6 +114,7 @@ function loadLocal(userId: string, country: 'VE' | 'CO' | 'PE', demo: boolean): 
     // Start with a fresh local workspace when cached data cannot be read.
   }
   const fresh = emptyFinanceData(country, demo);
+  fresh.settings.soundOnRegister = readLegacySoundPreference(userId, fresh.settings.soundOnRegister);
   return fresh;
 }
 
@@ -161,6 +184,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   const [online, setOnline] = useState(() => typeof navigator === 'undefined' || navigator.onLine);
   const [remoteReadyId, setRemoteReadyId] = useState<string | undefined>();
   const [syncPulse, setSyncPulse] = useState(0);
+  const [movementRegistrationPulse, setMovementRegistrationPulse] = useState(0);
 
   useEffect(() => {
     const updateNetwork = () => setOnline(navigator.onLine);
@@ -352,6 +376,10 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     document.documentElement.dataset.theme = theme;
   }, []);
 
+  const setSkin = useCallback((skin: ThemeSkin) => {
+    setData((current) => ({ ...current, skin }));
+  }, []);
+
   const toggleTheme = useCallback(() => {
     const nextTheme: ThemeMode = data.theme === 'light' ? 'dark' : 'light';
     setData((current) => ({ ...current, theme: nextTheme }));
@@ -382,8 +410,10 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       movements: [movement, ...current.movements],
       pendingSyncIds: shouldSync ? [...new Set([...current.pendingSyncIds, id])] : current.pendingSyncIds,
     }));
+    setMovementRegistrationPulse((pulse) => pulse + 1);
+    if (data.settings.soundOnRegister) playConfirmationSound();
     return movement;
-  }, [data.settings.platforms, data.settings.currency, data.settings.exchangeRate, user]);
+  }, [data.settings.platforms, data.settings.currency, data.settings.exchangeRate, data.settings.soundOnRegister, user]);
 
   const updateMovement = useCallback((id: string, input: MovementInput) => {
     const shouldSync = Boolean(user && !user.isDemo && supabase);
@@ -441,7 +471,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   }, [user?.country]);
 
   const visibleData = useMemo(() => user && dataOwnerId !== user.id ? emptyFinanceData(user.country, Boolean(user.isDemo)) : data, [data, dataOwnerId, user?.id, user?.country, user?.isDemo]);
-  const value = useMemo(() => ({ data: visibleData, updateSettings, setTheme, toggleTheme, addMovement, updateMovement, removeMovement, exportBackup, resetDemo }), [visibleData, updateSettings, setTheme, toggleTheme, addMovement, updateMovement, removeMovement, exportBackup, resetDemo]);
+  const value = useMemo(() => ({ data: visibleData, updateSettings, setTheme, setSkin, toggleTheme, movementRegistrationPulse, addMovement, updateMovement, removeMovement, exportBackup, resetDemo }), [visibleData, updateSettings, setTheme, setSkin, toggleTheme, movementRegistrationPulse, addMovement, updateMovement, removeMovement, exportBackup, resetDemo]);
   return <FinanceContext.Provider value={value}>{children}</FinanceContext.Provider>;
 }
 

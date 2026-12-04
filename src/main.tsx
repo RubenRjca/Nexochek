@@ -8,6 +8,9 @@ import { PwaProvider } from './context/PwaContext';
 import './styles.css';
 import './styles-enhancements.css';
 import './payment.css';
+import './skins.css';
+import './dashboard-reorder.css';
+import './daily-phrase-capsule.css';
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

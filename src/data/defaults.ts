@@ -99,6 +99,8 @@ export const DEFAULT_SETTINGS: UserSettings = {
   avatar: undefined,
   reminder: '',
   reminderDate: '',
+  soundOnRegister: true,
+  dailyPhrasesEnabled: false,
 };
 
 export const plans = [
@@ -121,6 +123,7 @@ export function emptyFinanceData(country: CountryCode = 'VE', withSamples = fals
   return {
     settings,
     theme: 'light',
+    skin: 'default',
     movements: withSamples ? makeSampleMovements(country) : [],
     pendingSyncIds: [],
     pendingDeleteIds: [],

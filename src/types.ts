@@ -1,6 +1,7 @@
 export type CountryCode = 'VE' | 'CO' | 'PE';
 export type CurrencyCode = 'VES' | 'COP' | 'PEN' | 'USD';
 export type ThemeMode = 'light' | 'dark';
+export type ThemeSkin = 'default' | 'emerald-carbon' | 'night-cobalt' | 'urban-ivory';
 export type MovementType = 'income' | 'expense';
 export type PaymentMethod = 'cash' | 'transfer' | 'digital' | 'delivery' | 'mobile_payment' | 'zelle' | 'binance' | 'zinli' | 'nequi' | 'daviplata' | 'transfiya_breb' | 'yape' | 'plin' | 'card_pos';
 export type GoalPeriod = 'daily' | 'weekly';
@@ -46,12 +47,15 @@ export interface UserSettings {
   avatar?: string;
   reminder: string;
   reminderDate: string;
+  soundOnRegister: boolean;
+  dailyPhrasesEnabled: boolean;
 }
 
 export interface FinanceData {
   movements: Movement[];
   settings: UserSettings;
   theme: ThemeMode;
+  skin: ThemeSkin;
   pendingSyncIds: string[];
   pendingDeleteIds: string[];
 }

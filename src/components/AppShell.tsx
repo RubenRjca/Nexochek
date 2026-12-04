@@ -6,6 +6,7 @@ import { ThemeToggle } from './ThemeToggle';
 import { HelpAssistant } from './HelpAssistant';
 import { InstallAppNotice } from './InstallAppNotice';
 import { QuickWindow, type QuickWindowMode } from './QuickWindow';
+import { DailyPhraseCapsule } from './DailyPhraseCapsule';
 import { useAuth } from '../context/AuthContext';
 import { useFinance } from '../context/FinanceContext';
 import { COUNTRIES } from '../data/defaults';
@@ -152,7 +153,7 @@ export function AppShell() {
   };
 
   return (
-    <div className={`app-layout${quickCaptureActive ? ' quick-capture-active' : ''}`}>
+    <div className={`app-layout${quickCaptureActive ? ' quick-capture-active' : ''}`} data-skin={data.skin}>
       <aside className={`app-sidebar protected-copy${menuOpen ? ' mobile-open' : ''}`}>
         <div className="sidebar-top"><Brand to="/app" onClick={() => setMenuOpen(false)} /><button className="icon-button sidebar-close" aria-label="Cerrar menú" onClick={() => setMenuOpen(false)}><X size={18} /></button></div>
         <div className="workspace-label">TU ESPACIO DE TRABAJO</div>
@@ -180,6 +181,7 @@ export function AppShell() {
         {navItems.map(({ to, label, icon: Icon, end }) => <NavLink key={to} to={to} end={end} className={({ isActive }) => `mobile-nav-item${isActive ? ' active' : ''}`}><Icon size={18} /><span>{label}</span></NavLink>)}
       </nav>
       <QuickWindow mode={quickMode} onModeChange={setQuickMode} />
+      <DailyPhraseCapsule enabled={data.settings.dailyPhrasesEnabled} />
       {shareFeedback && <div className="app-share-toast" role="status" aria-live="polite">{shareFeedback}</div>}
       <HelpAssistant />
       {menuOpen && <div className="mobile-only-help"><CircleHelp size={14} /> Centro de ayuda</div>}

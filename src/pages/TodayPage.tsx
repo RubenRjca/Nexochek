@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState, type CSSProperties } from 'react';
-import { ArrowDownLeft, ArrowRight, ArrowUpRight, Banknote, Building2, CalendarDays, CreditCard, Footprints, Settings2, Star, Target, TrendingUp } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { ArrowDownLeft, ArrowRight, ArrowUpRight, Banknote, Building2, CalendarDays, CreditCard, Footprints, GripVertical, RotateCcw, Settings2, Star, Target, TrendingUp } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { MovementForm, type MovementDraft } from '../components/MovementForm';
 import { MovementList } from '../components/MovementList';
@@ -14,8 +14,51 @@ import type { Movement, MovementType, Platform } from '../types';
 const ALL_COMPANIES = 'all';
 const ALL_COMPANIES_COLOR = '#7568dc';
 const WEEKDAY_LABELS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+const DEFAULT_TODAY_CARD_ORDER = ['companies', 'entry', 'net', 'activity', 'financial', 'weekly'] as const;
+type TodayCardId = typeof DEFAULT_TODAY_CARD_ORDER[number];
+type DropSide = 'before' | 'after';
+const TODAY_CARD_LABELS: Record<TodayCardId, string> = {
+  companies: 'empresas',
+  entry: 'registro rápido',
+  net: 'ganancia libre',
+  activity: 'actividad de hoy',
+  financial: 'ingresos y gastos',
+  weekly: 'rendimiento semanal',
+};
+
+interface TodayCardDragState {
+  cardId: TodayCardId;
+  pointerId: number;
+  startX: number;
+  startY: number;
+  active: boolean;
+  overId?: TodayCardId;
+  side?: DropSide;
+}
+
+interface TodayDropMarker {
+  cardId: TodayCardId;
+  side: DropSide;
+}
 
 type DailyCompanyFilter = string;
+
+function isTodayCardId(value: unknown): value is TodayCardId {
+  return typeof value === 'string' && (DEFAULT_TODAY_CARD_ORDER as readonly string[]).includes(value);
+}
+
+function readTodayCardOrder(storageKey: string): TodayCardId[] {
+  const fallback = [...DEFAULT_TODAY_CARD_ORDER];
+  if (typeof window === 'undefined') return fallback;
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(storageKey) || 'null');
+    if (!Array.isArray(parsed)) return fallback;
+    const saved = parsed.filter(isTodayCardId);
+    return [...new Set(saved), ...fallback.filter((cardId) => !saved.includes(cardId))];
+  } catch {
+    return fallback;
+  }
+}
 
 const greeting = () => {
   const hour = new Date().getHours();
@@ -30,7 +73,7 @@ function companyBadge(platform: Platform) {
 
 export default function TodayPage() {
   const { user } = useAuth();
-  const { data, addMovement, updateMovement, removeMovement } = useFinance();
+  const { data, updateSettings, addMovement, updateMovement, removeMovement } = useFinance();
   const [movementOpen, setMovementOpen] = useState(false);
   const [initialType, setInitialType] = useState<MovementType>('income');
   const [initialPlatformId, setInitialPlatformId] = useState<string | undefined>();
@@ -39,6 +82,12 @@ export default function TodayPage() {
   const [entryPlatformId, setEntryPlatformId] = useState(() => data.settings.platforms.find((platform) => platform.favorite)?.id || data.settings.platforms[0]?.id || 'particular');
   const today = useCurrentDate();
   const todayKey = localDateKey(today);
+  const orderStorageKey = `nexochek.today-card-order.v1.${user?.id || 'anonymous'}`;
+  const [cardOrder, setCardOrder] = useState<TodayCardId[]>([...DEFAULT_TODAY_CARD_ORDER]);
+  const [loadedOrderKey, setLoadedOrderKey] = useState('');
+  const [draggingCard, setDraggingCard] = useState<TodayCardId | null>(null);
+  const [dropMarker, setDropMarker] = useState<TodayDropMarker | null>(null);
+  const cardDrag = useRef<TodayCardDragState | null>(null);
   const todayMovements = useMemo(() => data.movements
     .filter((movement) => localDateKey(movement.createdAt) === todayKey)
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()), [data.movements, todayKey]);
@@ -85,6 +134,17 @@ export default function TodayPage() {
     }
   }, [data.settings.platforms, entryPlatformId, selectedPlatformId]);
 
+  useEffect(() => {
+    setCardOrder(readTodayCardOrder(orderStorageKey));
+    setLoadedOrderKey(orderStorageKey);
+  }, [orderStorageKey]);
+
+  useEffect(() => {
+    if (loadedOrderKey !== orderStorageKey) return;
+    try { localStorage.setItem(orderStorageKey, JSON.stringify(cardOrder)); }
+    catch { /* The order remains usable in this session if storage is unavailable. */ }
+  }, [cardOrder, loadedOrderKey, orderStorageKey]);
+
   const selectPlatform = (platformId: DailyCompanyFilter) => {
     setSelectedPlatformId(platformId);
     if (platformId !== ALL_COMPANIES) setEntryPlatformId(platformId);
@@ -128,16 +188,82 @@ export default function TodayPage() {
   const weeklyMax = Math.max(1, ...weeklyDays.map((day) => Math.abs(day.net)));
   const weeklyRange = `${formatShortDate(weeklyDays[0]?.date || today)} — ${formatShortDate(weeklyDays[6]?.date || today)}`;
 
-  return <>
-    <div className="page-heading today-heading">
-      <div>
-        <div className="date-overline"><span className="date-pulse" />{formatLongDate(today)}</div>
-        <h1>{greeting()}, <span>{user?.name?.split(' ')[0] || 'qué bueno verte'}</span></h1>
-        <p>{visibleMovements.length ? `${visibleMovements.length} movimientos${selectedPlatform ? ` en ${selectedPlatform.name}` : ' en tu jornada'}.` : selectedPlatform ? `Tu jornada en ${selectedPlatform.name} está lista para comenzar.` : 'Tu jornada está lista para comenzar.'}</p>
-      </div>
-    </div>
+  const resetCardOrder = () => setCardOrder([...DEFAULT_TODAY_CARD_ORDER]);
 
-    <section className="panel quick-company-panel" aria-label="Pestañas de empresa">
+  const moveCardByKeyboard = (cardId: TodayCardId, direction: -1 | 1) => {
+    setCardOrder((current) => {
+      const from = current.indexOf(cardId);
+      const to = Math.max(0, Math.min(current.length - 1, from + direction));
+      if (from === to) return current;
+      const next = [...current];
+      [next[from], next[to]] = [next[to], next[from]];
+      return next;
+    });
+  };
+
+  const startCardDrag = (cardId: TodayCardId, event: ReactPointerEvent<HTMLButtonElement>) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    cardDrag.current = {
+      cardId,
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      active: false,
+    };
+  };
+
+  const moveCardDrag = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    const drag = cardDrag.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    if (!drag.active && Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) >= 7) {
+      drag.active = true;
+      setDraggingCard(drag.cardId);
+    }
+    if (!drag.active) return;
+    event.preventDefault();
+    const underPointer = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('[data-today-card]');
+    const targetId = underPointer?.dataset.todayCard;
+    if (!underPointer || !isTodayCardId(targetId) || targetId === drag.cardId) {
+      drag.overId = undefined;
+      drag.side = undefined;
+      setDropMarker(null);
+      return;
+    }
+    const rect = underPointer.getBoundingClientRect();
+    const side: DropSide = event.clientY > rect.top + rect.height / 2 ? 'after' : 'before';
+    drag.overId = targetId;
+    drag.side = side;
+    setDropMarker({ cardId: targetId, side });
+  };
+
+  const endCardDrag = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    const drag = cardDrag.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    if (drag.active && drag.overId && drag.side) {
+      setCardOrder((current) => {
+        const next = current.filter((cardId) => cardId !== drag.cardId);
+        const targetIndex = next.indexOf(drag.overId as TodayCardId);
+        if (targetIndex < 0) return current;
+        next.splice(targetIndex + (drag.side === 'after' ? 1 : 0), 0, drag.cardId);
+        return next;
+      });
+    }
+    cardDrag.current = null;
+    setDraggingCard(null);
+    setDropMarker(null);
+  };
+
+  const cancelCardDrag = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    if (cardDrag.current?.pointerId !== event.pointerId) return;
+    cardDrag.current = null;
+    setDraggingCard(null);
+    setDropMarker(null);
+  };
+
+  const dashboardCards: Record<TodayCardId, ReactNode> = {
+    companies: <section className="panel quick-company-panel" aria-label="Pestañas de empresa">
       <div className="panel-heading">
         <div><span className="panel-kicker">TUS EMPRESAS</span><h2>Elige tu vista de hoy</h2></div>
         <span className="company-selection-hint">Filtra movimientos y meta</span>
@@ -159,11 +285,9 @@ export default function TodayPage() {
         </Link>
       </div>
       <div className="company-selection-hint company-selection-hint-mobile">Esta selección filtra movimientos y meta. «Registrar en» define la empresa del nuevo movimiento.</div>
-    </section>
-
-    <QuickMovementEntry settings={data.settings} platformId={entryPlatform?.id || 'particular'} onPlatformChange={changeEntryPlatform} onSave={saveQuickMovement} onOpenDetails={() => openForm('income', entryPlatform?.id)} />
-
-    <section className="today-net-section" aria-label={selectedPlatform ? `Resumen de ${selectedPlatform.name} de hoy` : 'Resumen de todas las empresas de hoy'}>
+    </section>,
+    entry: <QuickMovementEntry settings={data.settings} platformId={entryPlatform?.id || 'particular'} onPlatformChange={changeEntryPlatform} onSave={saveQuickMovement} onOpenDetails={() => openForm('income', entryPlatform?.id)} onSoundChange={(enabled) => updateSettings({ soundOnRegister: enabled })} />,
+    net: <section className="today-net-section" aria-label={selectedPlatform ? `Resumen de ${selectedPlatform.name} de hoy` : 'Resumen de todas las empresas de hoy'}>
       <article className="net-card today-company-summary" style={activeAccentStyle}>
         <div className="net-card-bg-orb" />
         <div className="net-card-top">
@@ -189,17 +313,15 @@ export default function TodayPage() {
         </div>
         <div className="net-card-decoration" aria-hidden="true"><i /><i /><i /><i /><i /><i /><i /></div>
       </article>
-    </section>
-
-    <section className="panel activity-panel today-activity-panel">
+    </section>,
+    activity: <section className="panel activity-panel today-activity-panel">
       <div className="panel-heading">
         <div><span className="panel-kicker">HOY · {visibleMovements.length} {visibleMovements.length === 1 ? 'MOVIMIENTO' : 'MOVIMIENTOS'} · {selectedPlatform?.name || 'TODAS LAS EMPRESAS'}</span><h2>Actividad de hoy</h2></div>
         <Link className="panel-action" to="/app/history">Ver historial <ArrowRight size={14} /></Link>
       </div>
       <MovementList movements={visibleMovements} settings={data.settings} onEdit={editMovement} onRemove={removeMovement} />
-    </section>
-
-    <section className="today-financial-section" aria-label="Totales generales de todas las empresas">
+    </section>,
+    financial: <section className="today-financial-section" aria-label="Totales generales de todas las empresas">
       <div className="today-section-heading"><div><span className="panel-kicker">CONSOLIDADO GENERAL · TODAS LAS EMPRESAS</span><h2>Ingresos y gastos de hoy</h2></div><span className="today-all-count">{todayMovements.length} {todayMovements.length === 1 ? 'movimiento' : 'movimientos'}</span></div>
       <div className="overview-side overview-side-clean today-financial-summary">
         <article className="overview-stat"><div className="overview-stat-icon stat-indigo"><CreditCard size={18} /></div><div><span>Ingreso digital</span><strong>{formatMoney(overallSummary.digitalIncome, data.settings.currency)}</strong></div></article>
@@ -208,9 +330,8 @@ export default function TodayPage() {
         <article className="overview-stat"><div className="overview-stat-icon stat-coral"><ArrowUpRight size={18} /></div><div><span>Gastos anotados</span><strong>{formatMoney(overallSummary.expenses, data.settings.currency)}</strong></div></article>
       </div>
       <div className="today-all-net"><TrendingUp size={16} /><span>Ganancia libre general</span><strong>{formatMoney(overallSummary.net, data.settings.currency)}</strong></div>
-    </section>
-
-    <section className="panel today-weekly-panel" style={activeAccentStyle} aria-label={`Rendimiento semanal desde ${WEEKDAY_LABELS[weekStartsOn]} a ${WEEKDAY_LABELS[(weekStartsOn + 6) % 7]}`}>
+    </section>,
+    weekly: <section className="panel today-weekly-panel" style={activeAccentStyle} aria-label={`Rendimiento semanal desde ${WEEKDAY_LABELS[weekStartsOn]} a ${WEEKDAY_LABELS[(weekStartsOn + 6) % 7]}`}>
       <div className="panel-heading">
         <div><span className="panel-kicker"><CalendarDays size={13} />RENDIMIENTO SEMANAL · {WEEKDAY_LABELS[weekStartsOn].toUpperCase()} A {WEEKDAY_LABELS[(weekStartsOn + 6) % 7].toUpperCase()}</span><h2>Tu semana, de un vistazo</h2><p>{weeklyRange} · {selectedPlatform?.name || 'todas las empresas'}</p></div>
         <div className="today-weekly-scope"><span style={{ backgroundColor: activeColor }} />{selectedPlatform?.name || 'TODAS'}</div>
@@ -226,7 +347,55 @@ export default function TodayPage() {
         })}
       </div>
       <div className="today-weekly-foot"><span><span style={{ backgroundColor: activeColor }} /> Ganancia libre por día</span><span>La gráfica sigue la empresa seleccionada.</span></div>
-    </section>
+    </section>,
+  };
+
+  return <>
+    <div className="page-heading today-heading">
+      <div>
+        <div className="date-overline"><span className="date-pulse" />{formatLongDate(today)}</div>
+        <h1>{greeting()}, <span>{user?.name?.split(' ')[0] || 'qué bueno verte'}</span></h1>
+        <p>{visibleMovements.length ? `${visibleMovements.length} movimientos${selectedPlatform ? ` en ${selectedPlatform.name}` : ' en tu jornada'}.` : selectedPlatform ? `Tu jornada en ${selectedPlatform.name} está lista para comenzar.` : 'Tu jornada está lista para comenzar.'}</p>
+      </div>
+    </div>
+
+    <div className="today-layout-tools">
+      <div>
+        <strong>Personaliza tu vista de Hoy</strong>
+        <span id="today-order-instructions">Arrastra cada agarradera para cambiar el orden. También puedes usar las flechas del teclado.</span>
+      </div>
+      <button className="today-order-reset" type="button" onClick={resetCardOrder} disabled={cardOrder.every((cardId, index) => cardId === DEFAULT_TODAY_CARD_ORDER[index])}>
+        <RotateCcw size={15} /> Restaurar orden
+      </button>
+    </div>
+    <div className="today-dashboard-cards" role="list" aria-label="Ventanas principales de Hoy">
+      {cardOrder.map((cardId) => <div
+        className={`today-dashboard-card${draggingCard === cardId ? ' is-dragging' : ''}${dropMarker?.cardId === cardId ? ` is-drop-${dropMarker.side}` : ''}`}
+        data-today-card={cardId}
+        role="listitem"
+        key={cardId}
+      >
+        <div className="today-card-handlebar">
+          <button
+            className="today-card-grip"
+            type="button"
+            aria-label={`Reordenar ${TODAY_CARD_LABELS[cardId]}. Mantén pulsado y arrastra; usa las flechas arriba y abajo.`}
+            aria-describedby="today-order-instructions"
+            title={`Arrastra para mover ${TODAY_CARD_LABELS[cardId]}`}
+            onPointerDown={(event) => startCardDrag(cardId, event)}
+            onPointerMove={moveCardDrag}
+            onPointerUp={endCardDrag}
+            onPointerCancel={cancelCardDrag}
+            onLostPointerCapture={cancelCardDrag}
+            onKeyDown={(event) => {
+              if (event.key === 'ArrowUp') { event.preventDefault(); moveCardByKeyboard(cardId, -1); }
+              if (event.key === 'ArrowDown') { event.preventDefault(); moveCardByKeyboard(cardId, 1); }
+            }}
+          ><GripVertical size={15} /><span>Arrastra para mover</span></button>
+        </div>
+        {dashboardCards[cardId]}
+      </div>)}
+    </div>
 
     {movementOpen && <MovementForm onClose={closeForm} onSave={saveForm} settings={data.settings} initialType={initialType} initialPlatformId={initialPlatformId} initialMovement={editingMovement} />}
   </>;

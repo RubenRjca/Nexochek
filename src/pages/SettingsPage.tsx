@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
-import { ArrowDownToLine, ArrowUpRight, BadgeCheck, Bike, Check, ChevronDown, Cloud, Copy, Globe2, ImagePlus, LogOut, Plus, RefreshCcw, Save, ShieldCheck, SlidersHorizontal, Star, Trash2, UserRound, Users, WalletCards } from 'lucide-react';
+import { ArrowDownToLine, ArrowUpRight, BadgeCheck, Bike, Check, ChevronDown, Cloud, Copy, Globe2, ImagePlus, LogOut, Palette, Plus, RefreshCcw, Save, ShieldCheck, SlidersHorizontal, Sparkles, Star, Trash2, UserRound, Users, Volume2, WalletCards } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useFinance } from '../context/FinanceContext';
@@ -8,10 +8,16 @@ import { PaymentAdminSettings } from '../components/PaymentAdminSettings';
 import { COUNTRIES, REFERRAL_BONUS_DAYS, platformsForCountry } from '../data/defaults';
 import { convertCurrencyAmount, formatMoney, getReferenceRate } from '../lib/format';
 import { supabase } from '../lib/supabase';
-import type { CountryCode, CurrencyCode, Platform } from '../types';
+import type { CountryCode, CurrencyCode, Platform, ThemeSkin } from '../types';
 
 const cutoffDays = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
 const platformColors = ['#3978ff', '#f27b4c', '#34a788', '#8c69e9', '#d44e78', '#1599ad'];
+const themeSkins: Array<{ id: ThemeSkin; name: string; detail: string }> = [
+  { id: 'default', name: 'Predeterminado', detail: 'Paleta actual de Nexochek' },
+  { id: 'emerald-carbon', name: 'Esmeralda Ejecutivo', detail: 'Carbono · verde esmeralda' },
+  { id: 'night-cobalt', name: 'Azul Noche', detail: 'Cobalto · contraste nocturno' },
+  { id: 'urban-ivory', name: 'Claro Urbano', detail: 'Marfil · tonos cálidos' },
+];
 
 function NumericSettingInput({ value, onCommit, ariaLabel, id, min = 0, precision = 2 }: { value: number; onCommit: (value: number) => void; ariaLabel: string; id?: string; min?: number; precision?: number }) {
   const [draft, setDraft] = useState(String(value));
@@ -48,7 +54,7 @@ function OptionalNumericSettingInput({ value, onCommit, ariaLabel, placeholder }
 export default function SettingsPage() {
   const { user, updateUser, signOutAll } = useAuth();
   const navigate = useNavigate();
-  const { data, updateSettings, toggleTheme, exportBackup, resetDemo } = useFinance();
+  const { data, updateSettings, setTheme, setSkin, exportBackup, resetDemo } = useFinance();
   const { settings } = data;
   const [copied, setCopied] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -215,6 +221,12 @@ export default function SettingsPage() {
     catch { window.prompt('Copia tu enlace de invitación', invitation); }
   };
 
+  const chooseSkin = (skin: ThemeSkin) => {
+    setSkin(skin);
+    if (skin === 'emerald-carbon' || skin === 'night-cobalt') setTheme('dark');
+    if (skin === 'urban-ivory') setTheme('light');
+  };
+
   const saveNotice = () => { setSaved(true); window.setTimeout(() => setSaved(false), 2200); };
   const closeAllSessions = async () => {
     if (!window.confirm('Se cerrará tu sesión actual y las demás sesiones activas. ¿Continuar?')) return;
@@ -245,7 +257,29 @@ export default function SettingsPage() {
       <section className="settings-pair"><article className="panel settings-card plan-settings protected-copy" id="plan"><div className="settings-section-heading"><div className="settings-section-icon settings-icon-violet"><WalletCards size={17} /></div><div><h2>Tu plan y referidos</h2><p>Comparte claridad con tu gente.</p></div></div><div className="plan-status-card"><span className="plan-status-mark"><BadgeCheck size={18} /></span><div><strong>{planInfo.name}</strong><span>{planInfo.detail}</span></div><span className="plan-active-pill">{planInfo.status}</span></div><div className="referral-code-card"><div><span>Tu código de invitación</span><strong>{referralCode || 'Cargando…'}</strong></div><button className="icon-button" onClick={() => { void copyReferral(); }} disabled={!referralCode} aria-label="Copiar enlace de invitación" title={copied ? 'Enlace copiado' : 'Copiar enlace de invitación'}>{copied ? <Check size={16} /> : <Copy size={16} />}</button></div><p className="referral-bonus-note"><Users size={14} /> {referralCount ? `${referralCount} referido${referralCount === 1 ? '' : 's'} con recompensa` : 'Comparte tu invitación'}{pendingReferralCount ? ` · ${pendingReferralCount} en validación` : ''} · {referralBonus} días por referido calificado.</p><p className="referral-qualification-note">Se requieren 5 movimientos nuevos de 1+ unidad, 3 ingresos (5+ unidades), tres fechas UTC y 48 horas. No se premian cuentas de una misma instalación.</p><Link className="settings-inline-link" to="/app/activate">Activar Pase Pago <ArrowUpRight size={14} /></Link></article>
         <article className="panel settings-card backup-settings" id="backup"><div className="settings-section-heading"><div className="settings-section-icon settings-icon-blue"><Cloud size={17} /></div><div><h2>Respaldo y datos</h2><p>Una copia de tus registros, en tus manos.</p></div></div><div className="backup-state"><span className="backup-cloud"><Cloud size={17} /></span><div><strong>{user?.isDemo ? 'Modo local activo' : 'Sincronización en la nube'}</strong><span>{user?.isDemo ? 'Esta prueba se guarda en este dispositivo.' : 'Datos asociados a tu cuenta segura.'}</span></div><span className={`backup-indicator${user?.isDemo ? ' backup-local' : ''}`} /></div><button className="button button-outline full-width" onClick={exportBackup}><ArrowDownToLine size={15} /> Descargar copia de seguridad</button>{user?.isDemo && <button className="settings-reset-link" onClick={() => { if (window.confirm('¿Restablecer los movimientos de demostración?')) resetDemo(); }}><RefreshCcw size={13} /> Restablecer datos demo</button>}</article></section>
 
-      <section className="panel settings-card appearance-settings" id="appearance"><div className="settings-section-heading"><div className="settings-section-icon settings-icon-violet"><RefreshCcw size={17} /></div><div><h2>Apariencia</h2><p>Elige un tema que se vea bien de día y de noche.</p></div></div><div className="theme-choice-row"><button className={`theme-choice${data.theme === 'light' ? ' active' : ''}`} onClick={() => data.theme === 'dark' && toggleTheme()}><span className="theme-preview light-preview"><i /><i /><i /></span><span><strong>Claro</strong><small>Vista luminosa</small></span>{data.theme === 'light' && <Check size={16} />}</button><button className={`theme-choice${data.theme === 'dark' ? ' active' : ''}`} onClick={() => data.theme === 'light' && toggleTheme()}><span className="theme-preview dark-preview"><i /><i /><i /></span><span><strong>Oscuro</strong><small>Para poca luz</small></span>{data.theme === 'dark' && <Check size={16} />}</button></div><div className="settings-inline-notice"><Globe2 size={14} /> Nexochek está optimizada para móvil, tablet, laptop, PC y pantallas grandes.</div></section>
+      <section className="panel settings-card appearance-settings" id="appearance">
+        <div className="settings-section-heading"><div className="settings-section-icon settings-icon-violet"><Palette size={17} /></div><div><h2>Apariencia</h2><p>Elige una paleta completa. El modo día/noche se conserva en el botón superior.</p></div></div>
+        <div className="theme-skin-grid" role="group" aria-label="Skins de Nexochek">
+          {themeSkins.map((skin) => <button className={`theme-skin-choice${data.skin === skin.id ? ' active' : ''}`} type="button" key={skin.id} aria-pressed={data.skin === skin.id} onClick={() => chooseSkin(skin.id)}>
+            <span className={`theme-skin-preview skin-preview-${skin.id}`} aria-hidden="true"><i /><i /><i /><b /></span>
+            <span className="theme-skin-copy"><strong>{skin.name}</strong><small>{skin.detail}</small></span>
+            {data.skin === skin.id && <Check size={17} aria-hidden="true" />}
+          </button>)}
+        </div>
+        <div className="settings-preference-list">
+          <div className="settings-preference-row">
+            <span className="settings-preference-icon"><Volume2 size={17} /></span>
+            <span className="settings-preference-copy"><strong>Sonido al registrar</strong><small>Confirmación suave de dos tonos al guardar un movimiento, incluso con Enter.</small></span>
+            <button className={`preference-switch${settings.soundOnRegister ? ' is-on' : ''}`} type="button" role="switch" aria-checked={settings.soundOnRegister} aria-label="Sonido al registrar" onClick={() => updateSettings({ soundOnRegister: !settings.soundOnRegister })}><span /></button>
+          </div>
+          <div className="settings-preference-row">
+            <span className="settings-preference-icon settings-preference-sparkle"><Sparkles size={17} /></span>
+            <span className="settings-preference-copy"><strong>Frases diarias</strong><small>Cápsula opcional, minimizable y movible por el borde. Usa el archivo original de frases del proyecto.</small></span>
+            <button className={`preference-switch${settings.dailyPhrasesEnabled ? ' is-on' : ''}`} type="button" role="switch" aria-checked={settings.dailyPhrasesEnabled} aria-label="Mostrar frases diarias" onClick={() => updateSettings({ dailyPhrasesEnabled: !settings.dailyPhrasesEnabled })}><span /></button>
+          </div>
+        </div>
+        <div className="settings-inline-notice"><Globe2 size={14} /> Nexochek está optimizada para móvil, tablet, laptop, PC y pantallas grandes.</div>
+      </section>
       <PaymentAdminSettings />
       <SecuritySeal />
       <div className="settings-security"><ShieldCheck size={15} /><span>La seguridad de cuenta está gestionada por {user?.isDemo ? 'el almacenamiento local de este dispositivo' : 'Supabase Auth y políticas RLS'}.</span><Link to="/privacidad">Privacidad <ChevronDown size={12} /></Link>{!user?.isDemo && <button className="session-revoke-button" type="button" disabled={securityBusy} onClick={closeAllSessions}><LogOut size={13} />{securityBusy ? 'Cerrando…' : 'Cerrar sesiones activas'}</button>}{securityMessage && <span className="security-feedback" role="alert">{securityMessage}</span>}</div>
