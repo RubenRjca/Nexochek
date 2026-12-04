@@ -14,6 +14,7 @@ export interface Platform {
   badge: string;
   favorite?: boolean;
   logoData?: string;
+  dailyGoal?: number;
 }
 
 export interface Movement {

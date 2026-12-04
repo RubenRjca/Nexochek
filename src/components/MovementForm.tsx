@@ -1,7 +1,8 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { ArrowDownLeft, ArrowUpRight, Bike, Check, Clock3, Fuel, MapPin } from 'lucide-react';
 import type { Movement, MovementType, PaymentMethod, UserSettings } from '../types';
 import { Modal } from './Modal';
+import { NumericKeypad } from './NumericKeypad';
 import { paymentMethodLabel, paymentOptions } from '../lib/paymentMethods';
 import { formatMoney, movementAmountInSettings } from '../lib/format';
 
@@ -50,6 +51,8 @@ export function MovementForm({
   const [note, setNote] = useState(initialMovement?.note || '');
   const [time, setTime] = useState(() => toLocalDateTime(initialMovement?.createdAt));
   const [error, setError] = useState('');
+  const formRef = useRef<HTMLFormElement>(null);
+  const selectedPlatform = settings.platforms.find((platform) => platform.id === platformId);
   const methods = paymentOptions(settings.country);
   const availableMethods = methods.some((method) => method.id === paymentMethod)
     ? methods
@@ -96,16 +99,17 @@ export function MovementForm({
 
   return (
     <Modal title={initialMovement ? 'Editar movimiento' : 'Registrar movimiento'} eyebrow={initialMovement ? 'Actualiza tu registro' : 'Tu jornada, al día'} onClose={onClose}>
-      <form className="movement-form" onSubmit={submit}>
+      <form ref={formRef} className="movement-form" onSubmit={submit}>
         <div className="segmented-control" role="tablist" aria-label="Tipo de movimiento">
           <button type="button" role="tab" aria-selected={type === 'income'} className={type === 'income' ? 'active income-tab' : ''} onClick={() => setType('income')}><ArrowDownLeft size={16} /> Ingreso</button>
           <button type="button" role="tab" aria-selected={type === 'expense'} className={type === 'expense' ? 'active expense-tab' : ''} onClick={() => setType('expense')}><ArrowUpRight size={16} /> Gasto</button>
         </div>
         <div className="amount-field">
           <label htmlFor="movement-amount">{type === 'income' ? '¿Cuánto cobraste?' : '¿Cuánto gastaste?'}</label>
-          <div className="amount-input-wrap"><span className="amount-currency">{settings.currency}</span><input id="movement-amount" inputMode="decimal" maxLength={17} placeholder="0,00" value={amount} onChange={(event) => { setAmount(event.target.value); setError(''); }} autoFocus /><span className="amount-preview">{formatMoney(Number(amount.replace(',', '.')) || 0, settings.currency)}</span></div>
+          <div className="amount-input-wrap"><span className="amount-currency">{settings.currency}</span><input id="movement-amount" type="text" inputMode="none" autoComplete="off" enterKeyHint="done" maxLength={17} placeholder="0,00" value={amount} onChange={(event) => { setAmount(event.target.value); setError(''); }} autoFocus onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); formRef.current?.requestSubmit(); } }} /><span className="amount-preview">{formatMoney(Number(amount.replace(',', '.')) || 0, settings.currency)}</span></div>
           {initialMovement && initialMovement.currency !== settings.currency && <span className="field-hint">Original: {formatMoney(initialMovement.amount, initialMovement.currency)}. Se muestra convertido a {settings.currency} y al guardar se usará la tasa actual de referencia.</span>}
         </div>
+        <NumericKeypad value={amount} onChange={(value) => { setAmount(value); setError(''); }} onEnter={() => formRef.current?.requestSubmit()} companyName={selectedPlatform?.name || 'Empresa'} accentColor={selectedPlatform?.color || '#7164d8'} />
         <div className="form-grid two-cols">
           <div className="field-group"><label htmlFor="movement-platform">Empresa / servicio</label><select id="movement-platform" value={platformId} onChange={(event) => setPlatformId(event.target.value)}>{!hasPlatform && <option value={platformId}>{platformId}</option>}{settings.platforms.map((platform) => <option key={platform.id} value={platform.id}>{platform.name}</option>)}</select></div>
           {type === 'income'
