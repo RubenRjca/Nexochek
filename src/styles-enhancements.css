@@ -964,3 +964,7 @@ body,
   .numeric-keypad-key { min-height: 39px; }
   .numeric-keypad-enter { min-height: 42px; }
 }
+
+/* Prevent mobile focus zoom on the company selector and per-company goal editor. */
+.quick-entry-select-wrap select { font-size: 16px; }
+.platform-extra-fields .platform-goal-input input { font-size: 16px; }

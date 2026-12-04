@@ -34,7 +34,7 @@ export default function TodayPage() {
   const [initialType, setInitialType] = useState<MovementType>('income');
   const [initialPlatformId, setInitialPlatformId] = useState<string | undefined>();
   const [editingMovement, setEditingMovement] = useState<Movement | undefined>();
-  const [selectedPlatformId, setSelectedPlatformId] = useState<DailyCompanyFilter>(data.settings.platforms[0]?.id || ALL_COMPANIES);
+  const [selectedPlatformId, setSelectedPlatformId] = useState<DailyCompanyFilter>(ALL_COMPANIES);
   const [entryPlatformId, setEntryPlatformId] = useState(data.settings.platforms[0]?.id || 'particular');
   const todayKey = localDateKey(new Date());
   const today = new Date();
