@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type FormEvent, type PointerEvent } from 'react';
 import { ArrowDownLeft, ArrowUpRight, Bike, Check, ChevronDown, CircleHelp, Clock3, Package, Plus, Settings2, Volume2, VolumeX } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useMobileKeypad } from '../hooks/useMobileKeypad';
 import { paymentOptions } from '../lib/paymentMethods';
 import type { PaymentMethod, UserSettings } from '../types';
 import type { MovementDraft } from './MovementForm';
@@ -53,10 +54,14 @@ export function QuickMovementEntry({
 }) {
   const { user } = useAuth();
   const formRef = useRef<HTMLFormElement>(null);
+  const amountInputRef = useRef<HTMLInputElement>(null);
+  const keypadId = useId();
   const soundPreferenceKey = `${SOUND_PREFERENCE_PREFIX}${user?.id || 'anonymous'}`;
   const [soundEnabled, setSoundEnabled] = useState(false);
   const [type, setType] = useState<'income' | 'expense'>('income');
   const [amount, setAmount] = useState('');
+  const [keypadOpen, setKeypadOpen] = useState(false);
+  const mobileKeypadEnabled = useMobileKeypad();
   const [tip, setTip] = useState('');
   const [tipVisible, setTipVisible] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
@@ -71,11 +76,29 @@ export function QuickMovementEntry({
   const accentColor = activePlatform?.color || '#7164d8';
   const accentStyle = { '--entry-accent': accentColor } as CSSProperties;
   const methods = useMemo(() => paymentOptions(settings.country), [settings.country]);
+  const closeKeypad = () => {
+    setKeypadOpen(false);
+    amountInputRef.current?.blur();
+  };
+  const dismissKeypadForOtherControl = (event: PointerEvent<HTMLFormElement>) => {
+    if (!keypadOpen) return;
+    const target = event.target;
+    if (!(target instanceof Element) || target.closest('[data-numeric-keypad]') || target === amountInputRef.current) return;
+    closeKeypad();
+  };
+  const openDetails = () => {
+    closeKeypad();
+    onOpenDetails();
+  };
 
   useEffect(() => {
     try { setSoundEnabled(localStorage.getItem(soundPreferenceKey) === 'enabled'); }
     catch { setSoundEnabled(false); }
   }, [soundPreferenceKey]);
+
+  useEffect(() => {
+    if (!mobileKeypadEnabled) setKeypadOpen(false);
+  }, [mobileKeypadEnabled]);
 
   useEffect(() => {
     if (!methods.some((method) => method.id === paymentMethod)) setPaymentMethod('cash');
@@ -88,10 +111,26 @@ export function QuickMovementEntry({
     catch { /* The per-device toggle still works for this screen. */ }
   };
 
-  const changeAmount = (value: string) => {
-    setAmount(value);
+  const clearMessages = () => {
     setError('');
     setFeedback('');
+  };
+  const changeAmount = (value: string) => {
+    setAmount(value);
+    clearMessages();
+  };
+  const changeType = (nextType: 'income' | 'expense') => {
+    setType(nextType);
+    clearMessages();
+  };
+  const changeEntryPlatform = (nextPlatformId: string) => {
+    onPlatformChange(nextPlatformId);
+    clearMessages();
+  };
+  const toggleTip = () => {
+    if (tipVisible) setTip('');
+    setTipVisible(!tipVisible);
+    clearMessages();
   };
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
@@ -105,9 +144,9 @@ export function QuickMovementEntry({
       return;
     }
 
-    const normalizedTip = tip.trim().replace(',', '.');
+    const normalizedTip = type === 'income' && tipVisible ? tip.trim().replace(',', '.') : '';
     const normalizedKm = km.trim().replace(',', '.');
-    const numericTip = type === 'income' && normalizedTip ? Number(normalizedTip) : 0;
+    const numericTip = normalizedTip ? Number(normalizedTip) : 0;
     const numericKm = normalizedKm ? Number(normalizedKm) : 0;
     const validTip = !normalizedTip || amountPattern.test(normalizedTip);
     const validKm = !normalizedKm || /^(?:\d{1,8}(?:\.\d{1,2})?|\.\d{1,2})$/.test(normalizedKm);
@@ -120,7 +159,7 @@ export function QuickMovementEntry({
     onSave({
       type,
       amount: numericAmount,
-      tip: type === 'income' ? numericTip : 0,
+      tip: type === 'income' && tipVisible ? numericTip : 0,
       platformId: activePlatformId,
       paymentMethod,
       category: type === 'expense' ? category : encomienda ? 'Encomienda' : undefined,
@@ -128,6 +167,7 @@ export function QuickMovementEntry({
       note: note.trim() || undefined,
       createdAt: new Date().toISOString(),
     });
+    closeKeypad();
 
     if (soundEnabled) playConfirmationSound();
     setAmount('');
@@ -151,55 +191,55 @@ export function QuickMovementEntry({
         <button className={`quick-entry-sound${soundEnabled ? ' is-enabled' : ''}`} type="button" onClick={toggleSound} aria-pressed={soundEnabled} title={soundEnabled ? 'Desactivar sonido de confirmación' : 'Activar sonido de confirmación'}>
           {soundEnabled ? <Volume2 size={17} /> : <VolumeX size={17} />}<span>Sonido {soundEnabled ? 'activo' : 'silenciado'}</span>
         </button>
-        <button className="quick-entry-details-button" type="button" onClick={onOpenDetails}><Settings2 size={16} /><span>Más opciones</span></button>
+        <button className="quick-entry-details-button" type="button" onClick={openDetails}><Settings2 size={16} /><span>Más opciones</span></button>
       </div>
     </div>
 
-    <form ref={formRef} className="quick-entry-form" onSubmit={submit}>
+    <form ref={formRef} className="quick-entry-form" onSubmit={submit} onPointerDownCapture={dismissKeypadForOtherControl}>
       <div className="quick-entry-controls">
         <div className="quick-entry-company-choice">
           <span className="quick-entry-company-badge" style={{ backgroundColor: accentColor }}>{activePlatform?.logoData ? <img src={activePlatform.logoData} alt="" draggable={false} /> : activePlatform?.badge || 'N'}</span>
           <label>
             <span>REGISTRAR EN</span>
-            <span className="quick-entry-select-wrap"><select value={activePlatformId} onChange={(event) => onPlatformChange(event.target.value)} aria-label="Empresa de registro">{settings.platforms.map((platform) => <option key={platform.id} value={platform.id}>{platform.name}</option>)}</select><ChevronDown size={16} /></span>
+            <span className="quick-entry-select-wrap"><select value={activePlatformId} onChange={(event) => changeEntryPlatform(event.target.value)} aria-label="Empresa de registro">{settings.platforms.map((platform) => <option key={platform.id} value={platform.id}>{platform.name}</option>)}</select><ChevronDown size={16} /></span>
           </label>
         </div>
         <div className="quick-entry-type-switch" role="group" aria-label="Tipo de movimiento">
-          <button type="button" className={type === 'income' ? 'is-active income' : ''} aria-pressed={type === 'income'} onClick={() => { setType('income'); setError(''); }}><ArrowDownLeft size={17} />Ingreso</button>
-          <button type="button" className={type === 'expense' ? 'is-active expense' : ''} aria-pressed={type === 'expense'} onClick={() => { setType('expense'); setError(''); }}><ArrowUpRight size={17} />Gasto</button>
+          <button type="button" className={type === 'income' ? 'is-active income' : ''} aria-pressed={type === 'income'} onClick={() => changeType('income')}><ArrowDownLeft size={17} />Ingreso</button>
+          <button type="button" className={type === 'expense' ? 'is-active expense' : ''} aria-pressed={type === 'expense'} onClick={() => changeType('expense')}><ArrowUpRight size={17} />Gasto</button>
         </div>
       </div>
 
       <div className="quick-entry-amount-row">
         <label className="quick-entry-amount-field">
           <span className="quick-entry-field-label">MONTO · {settings.currency}</span>
-          <span className="quick-entry-amount-input"><span>{settings.currency}</span><input id="quick-entry-amount" type="text" inputMode="none" enterKeyHint="done" autoComplete="off" maxLength={17} placeholder="0,00" value={amount} onChange={(event) => changeAmount(event.target.value)} aria-label="Monto del movimiento" onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); formRef.current?.requestSubmit(); } }} /><span className="quick-entry-amount-preview">{amount ? amount.replace('.', ',') : 'Listo para anotar'}</span></span>
+          <span className="quick-entry-amount-input"><span>{settings.currency}</span><input ref={amountInputRef} id="quick-entry-amount" type="text" inputMode={mobileKeypadEnabled ? 'none' : 'decimal'} enterKeyHint="done" autoComplete="off" maxLength={17} placeholder="0,00" value={amount} onChange={(event) => changeAmount(event.target.value)} aria-label="Monto del movimiento" aria-controls={keypadId} aria-expanded={keypadOpen} onFocus={() => { if (mobileKeypadEnabled) setKeypadOpen(true); }} onClick={() => { if (mobileKeypadEnabled) setKeypadOpen(true); }} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); formRef.current?.requestSubmit(); } }} /><span className="quick-entry-amount-preview">{amount ? amount.replace('.', ',') : 'Listo para anotar'}</span></span>
         </label>
         <button className={`quick-entry-plus-button${type === 'expense' ? ' is-expense' : ''}`} type="submit" aria-label={`Guardar ${type === 'income' ? 'ingreso' : 'gasto'} en ${activePlatform?.name || 'empresa'}`} title="Guardar movimiento" style={accentStyle}><Plus size={22} /><span>Guardar</span></button>
       </div>
 
       <div className="quick-entry-details-grid">
-        {tipVisible && type === 'income' && <label className="quick-entry-field"><span>Propina · {settings.currency}</span><input type="text" inputMode="decimal" maxLength={17} value={tip} onChange={(event) => setTip(event.target.value)} placeholder="0" aria-label="Monto de propina" /></label>}
-        <label className="quick-entry-field"><span><Bike size={14} /> KM / viaje</span><input type="text" inputMode="decimal" maxLength={11} value={km} onChange={(event) => setKm(event.target.value)} placeholder="0 km" aria-label="Kilómetros del viaje" /></label>
-        <label className="quick-entry-field quick-entry-note"><span><CircleHelp size={14} /> Nota / comentario</span><input type="text" maxLength={1000} value={note} onChange={(event) => setNote(event.target.value)} placeholder="Ej. El cliente me pagó" aria-label="Nota o comentario" /></label>
+        {tipVisible && type === 'income' && <label className="quick-entry-field"><span>Propina · {settings.currency}</span><input type="text" inputMode="decimal" maxLength={17} value={tip} onChange={(event) => { setTip(event.target.value); clearMessages(); }} placeholder="0" aria-label="Monto de propina" /></label>}
+        <label className="quick-entry-field"><span><Bike size={14} /> KM / viaje</span><input type="text" inputMode="decimal" maxLength={11} value={km} onChange={(event) => { setKm(event.target.value); clearMessages(); }} placeholder="0 km" aria-label="Kilómetros del viaje" /></label>
+        <label className="quick-entry-field quick-entry-note"><span><CircleHelp size={14} /> Nota / comentario</span><input type="text" maxLength={1000} value={note} onChange={(event) => { setNote(event.target.value); clearMessages(); }} placeholder="Ej. El cliente me pagó" aria-label="Nota o comentario" /></label>
       </div>
 
       <div className="quick-entry-detail-block">
         <span className="quick-entry-field-label">DETALLES RÁPIDOS</span>
         <div className="quick-entry-chips" aria-label="Detalles rápidos desplazables">
-          {type === 'income' && <button type="button" className={`quick-entry-chip${tipVisible ? ' is-selected' : ''}`} aria-pressed={tipVisible} onClick={() => setTipVisible((visible) => !visible)}><span>+</span> Propina</button>}
-          {methods.map((method) => <button type="button" key={method.id} className={`quick-entry-chip${paymentMethod === method.id ? ' is-selected' : ''}`} aria-pressed={paymentMethod === method.id} onClick={() => setPaymentMethod(method.id)}>{method.id === 'cash' ? <span className="quick-entry-chip-dot" /> : <span className="quick-entry-chip-dot digital" />}{paymentChipLabel(method.label, method.id)}</button>)}
+          {type === 'income' && <button type="button" className={`quick-entry-chip${tipVisible ? ' is-selected' : ''}`} aria-pressed={tipVisible} onClick={toggleTip}><span>+</span> Propina</button>}
+          {methods.map((method) => <button type="button" key={method.id} className={`quick-entry-chip${paymentMethod === method.id ? ' is-selected' : ''}`} aria-pressed={paymentMethod === method.id} onClick={() => { setPaymentMethod(method.id); clearMessages(); }}>{method.id === 'cash' ? <span className="quick-entry-chip-dot" /> : <span className="quick-entry-chip-dot digital" />}{paymentChipLabel(method.label, method.id)}</button>)}
           {type === 'income'
-            ? <button type="button" className={`quick-entry-chip${encomienda ? ' is-selected' : ''}`} aria-pressed={encomienda} onClick={() => setEncomienda((value) => !value)}><Package size={14} />Encomienda</button>
-            : expenseCategories.map((item) => <button type="button" key={item} className={`quick-entry-chip${category === item ? ' is-selected' : ''}`} aria-pressed={category === item} onClick={() => setCategory(item)}><Clock3 size={13} />{item}</button>)}
+            ? <button type="button" className={`quick-entry-chip${encomienda ? ' is-selected' : ''}`} aria-pressed={encomienda} onClick={() => { setEncomienda((value) => !value); clearMessages(); }}><Package size={14} />Encomienda</button>
+            : expenseCategories.map((item) => <button type="button" key={item} className={`quick-entry-chip${category === item ? ' is-selected' : ''}`} aria-pressed={category === item} onClick={() => { setCategory(item); clearMessages(); }}><Clock3 size={13} />{item}</button>)}
         </div>
       </div>
 
       {error && <p className="quick-entry-error" role="alert">{error}</p>}
       {feedback && !error && <p className="quick-entry-feedback" role="status" aria-live="polite"><Check size={15} />{feedback}</p>}
 
-      <NumericKeypad value={amount} onChange={changeAmount} onEnter={() => formRef.current?.requestSubmit()} companyName={activePlatform?.name || 'Empresa'} accentColor={accentColor} />
-      <div className="quick-entry-form-foot"><span>Se registra con la hora actual y la configuración de moneda de tu cuenta.</span><button type="button" onClick={onOpenDetails}>Fecha y configuración completa <ChevronDown size={14} /></button></div>
+      <NumericKeypad id={keypadId} open={keypadOpen} value={amount} onChange={changeAmount} onEnter={() => formRef.current?.requestSubmit()} onClose={closeKeypad} companyName={activePlatform?.name || 'Empresa'} accentColor={accentColor} />
+      <div className="quick-entry-form-foot"><span>Se registra con la hora actual y la configuración de moneda de tu cuenta.</span><button type="button" onClick={openDetails}>Fecha y configuración completa <ChevronDown size={14} /></button></div>
     </form>
   </section>;
 }

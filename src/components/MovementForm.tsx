@@ -1,6 +1,7 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent, type PointerEvent } from 'react';
 import { ArrowDownLeft, ArrowUpRight, Bike, Check, Clock3, Fuel, MapPin } from 'lucide-react';
 import type { Movement, MovementType, PaymentMethod, UserSettings } from '../types';
+import { useMobileKeypad } from '../hooks/useMobileKeypad';
 import { Modal } from './Modal';
 import { NumericKeypad } from './NumericKeypad';
 import { paymentMethodLabel, paymentOptions } from '../lib/paymentMethods';
@@ -51,13 +52,30 @@ export function MovementForm({
   const [note, setNote] = useState(initialMovement?.note || '');
   const [time, setTime] = useState(() => toLocalDateTime(initialMovement?.createdAt));
   const [error, setError] = useState('');
+  const [keypadOpen, setKeypadOpen] = useState(false);
+  const mobileKeypadEnabled = useMobileKeypad();
   const formRef = useRef<HTMLFormElement>(null);
+  const amountInputRef = useRef<HTMLInputElement>(null);
+  const keypadId = useId();
+  useEffect(() => {
+    if (!mobileKeypadEnabled) setKeypadOpen(false);
+  }, [mobileKeypadEnabled]);
   const selectedPlatform = settings.platforms.find((platform) => platform.id === platformId);
   const methods = paymentOptions(settings.country);
   const availableMethods = methods.some((method) => method.id === paymentMethod)
     ? methods
     : [...methods, { id: paymentMethod, label: paymentMethodLabel(paymentMethod, settings.country) }];
   const hasPlatform = settings.platforms.some((platform) => platform.id === platformId);
+  const closeKeypad = () => {
+    setKeypadOpen(false);
+    amountInputRef.current?.blur();
+  };
+  const dismissKeypadForOtherControl = (event: PointerEvent<HTMLFormElement>) => {
+    if (!keypadOpen) return;
+    const target = event.target;
+    if (!(target instanceof Element) || target.closest('[data-numeric-keypad]') || target === amountInputRef.current) return;
+    closeKeypad();
+  };
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -94,22 +112,23 @@ export function MovementForm({
       note: note.trim() || undefined,
       createdAt: time ? selectedTime.toISOString() : new Date().toISOString(),
     });
+    closeKeypad();
     onClose();
   };
 
   return (
     <Modal title={initialMovement ? 'Editar movimiento' : 'Registrar movimiento'} eyebrow={initialMovement ? 'Actualiza tu registro' : 'Tu jornada, al día'} onClose={onClose}>
-      <form ref={formRef} className="movement-form" onSubmit={submit}>
+      <form ref={formRef} className="movement-form" onSubmit={submit} onPointerDownCapture={dismissKeypadForOtherControl}>
         <div className="segmented-control" role="tablist" aria-label="Tipo de movimiento">
           <button type="button" role="tab" aria-selected={type === 'income'} className={type === 'income' ? 'active income-tab' : ''} onClick={() => setType('income')}><ArrowDownLeft size={16} /> Ingreso</button>
           <button type="button" role="tab" aria-selected={type === 'expense'} className={type === 'expense' ? 'active expense-tab' : ''} onClick={() => setType('expense')}><ArrowUpRight size={16} /> Gasto</button>
         </div>
         <div className="amount-field">
           <label htmlFor="movement-amount">{type === 'income' ? '¿Cuánto cobraste?' : '¿Cuánto gastaste?'}</label>
-          <div className="amount-input-wrap"><span className="amount-currency">{settings.currency}</span><input id="movement-amount" type="text" inputMode="none" autoComplete="off" enterKeyHint="done" maxLength={17} placeholder="0,00" value={amount} onChange={(event) => { setAmount(event.target.value); setError(''); }} autoFocus onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); formRef.current?.requestSubmit(); } }} /><span className="amount-preview">{formatMoney(Number(amount.replace(',', '.')) || 0, settings.currency)}</span></div>
+          <div className="amount-input-wrap"><span className="amount-currency">{settings.currency}</span><input ref={amountInputRef} id="movement-amount" type="text" inputMode={mobileKeypadEnabled ? 'none' : 'decimal'} autoComplete="off" enterKeyHint="done" maxLength={17} placeholder="0,00" value={amount} onChange={(event) => { setAmount(event.target.value); setError(''); }} autoFocus aria-controls={keypadId} aria-expanded={keypadOpen} onFocus={() => { if (mobileKeypadEnabled) setKeypadOpen(true); }} onClick={() => { if (mobileKeypadEnabled) setKeypadOpen(true); }} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); formRef.current?.requestSubmit(); } }} /><span className="amount-preview">{formatMoney(Number(amount.replace(',', '.')) || 0, settings.currency)}</span></div>
           {initialMovement && initialMovement.currency !== settings.currency && <span className="field-hint">Original: {formatMoney(initialMovement.amount, initialMovement.currency)}. Se muestra convertido a {settings.currency} y al guardar se usará la tasa actual de referencia.</span>}
         </div>
-        <NumericKeypad value={amount} onChange={(value) => { setAmount(value); setError(''); }} onEnter={() => formRef.current?.requestSubmit()} companyName={selectedPlatform?.name || 'Empresa'} accentColor={selectedPlatform?.color || '#7164d8'} />
+        <NumericKeypad id={keypadId} open={keypadOpen} value={amount} onChange={(value) => { setAmount(value); setError(''); }} onEnter={() => formRef.current?.requestSubmit()} onClose={closeKeypad} companyName={selectedPlatform?.name || 'Empresa'} accentColor={selectedPlatform?.color || '#7164d8'} />
         <div className="form-grid two-cols">
           <div className="field-group"><label htmlFor="movement-platform">Empresa / servicio</label><select id="movement-platform" value={platformId} onChange={(event) => setPlatformId(event.target.value)}>{!hasPlatform && <option value={platformId}>{platformId}</option>}{settings.platforms.map((platform) => <option key={platform.id} value={platform.id}>{platform.name}</option>)}</select></div>
           {type === 'income'

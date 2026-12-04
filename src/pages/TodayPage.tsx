@@ -1,18 +1,19 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
-import { ArrowDownLeft, ArrowRight, ArrowUpRight, Banknote, Building2, CalendarDays, CreditCard, Footprints, Plus, Target, TrendingUp } from 'lucide-react';
+import { ArrowDownLeft, ArrowRight, ArrowUpRight, Banknote, Building2, CalendarDays, CreditCard, Footprints, Settings2, Star, Target, TrendingUp } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { MovementForm, type MovementDraft } from '../components/MovementForm';
 import { MovementList } from '../components/MovementList';
 import { QuickMovementEntry } from '../components/QuickMovementEntry';
 import { useAuth } from '../context/AuthContext';
 import { useFinance } from '../context/FinanceContext';
+import { useCurrentDate } from '../hooks/useCurrentDate';
 import { COUNTRIES } from '../data/defaults';
 import { formatLongDate, formatMoney, formatShortDate, isSameDay, localDateKey, startOfWeek, sumMovements } from '../lib/format';
 import type { Movement, MovementType, Platform } from '../types';
 
 const ALL_COMPANIES = 'all';
 const ALL_COMPANIES_COLOR = '#7568dc';
-const WEEKDAY_LABELS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+const WEEKDAY_LABELS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
 
 type DailyCompanyFilter = string;
 
@@ -35,15 +36,16 @@ export default function TodayPage() {
   const [initialPlatformId, setInitialPlatformId] = useState<string | undefined>();
   const [editingMovement, setEditingMovement] = useState<Movement | undefined>();
   const [selectedPlatformId, setSelectedPlatformId] = useState<DailyCompanyFilter>(ALL_COMPANIES);
-  const [entryPlatformId, setEntryPlatformId] = useState(data.settings.platforms[0]?.id || 'particular');
-  const todayKey = localDateKey(new Date());
-  const today = new Date();
+  const [entryPlatformId, setEntryPlatformId] = useState(() => data.settings.platforms.find((platform) => platform.favorite)?.id || data.settings.platforms[0]?.id || 'particular');
+  const today = useCurrentDate();
+  const todayKey = localDateKey(today);
   const todayMovements = useMemo(() => data.movements
     .filter((movement) => localDateKey(movement.createdAt) === todayKey)
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()), [data.movements, todayKey]);
   const selectedPlatform = selectedPlatformId === ALL_COMPANIES
     ? undefined
     : data.settings.platforms.find((platform) => platform.id === selectedPlatformId);
+  const weekStartsOn = data.settings.weekStartsOn === 0 ? 0 : 1;
   const entryPlatform = data.settings.platforms.find((platform) => platform.id === entryPlatformId) || data.settings.platforms[0];
   const activeColor = selectedPlatform?.color || ALL_COMPANIES_COLOR;
   const activeAccentStyle = { '--company-color': activeColor } as CSSProperties;
@@ -52,18 +54,34 @@ export default function TodayPage() {
     : todayMovements, [selectedPlatform, todayMovements]);
   const dailySummary = useMemo(() => sumMovements(visibleMovements, data.settings), [visibleMovements, data.settings]);
   const overallSummary = useMemo(() => sumMovements(todayMovements, data.settings), [todayMovements, data.settings]);
-  const dailyGoal = selectedPlatform?.dailyGoal ?? data.settings.dailyGoal;
-  const hasDailyGoal = dailyGoal > 0;
-  const goalProgress = hasDailyGoal ? Math.min(100, Math.max(0, (dailySummary.net / dailyGoal) * 100)) : 0;
-  const favorites = data.settings.platforms.filter((platform) => platform.favorite);
+  const orderedPlatforms = useMemo(() => [...data.settings.platforms].sort((a, b) => Number(Boolean(b.favorite)) - Number(Boolean(a.favorite))), [data.settings.platforms]);
+  const platformMovementCounts = useMemo(() => todayMovements.reduce((counts, movement) => {
+    counts.set(movement.platformId, (counts.get(movement.platformId) || 0) + 1);
+    return counts;
+  }, new Map<string, number>()), [todayMovements]);
+  const usesPlatformGoal = Boolean(selectedPlatform && typeof selectedPlatform.dailyGoal === 'number' && Number.isFinite(selectedPlatform.dailyGoal));
+  const configuredDailyGoal = usesPlatformGoal ? selectedPlatform?.dailyGoal : data.settings.dailyGoal;
+  const dailyGoal = Number(configuredDailyGoal);
+  const hasDailyGoal = Number.isFinite(dailyGoal) && dailyGoal > 0;
+  const goalProgressPercent = hasDailyGoal ? (dailySummary.net / dailyGoal) * 100 : 0;
+  const goalProgressWidth = Math.max(0, Math.min(100, goalProgressPercent));
+  const displayedGoalProgress = Math.round(goalProgressWidth);
+  const goalSource = usesPlatformGoal ? 'meta propia' : 'meta general';
+  const goalDescription = !hasDailyGoal
+    ? usesPlatformGoal
+      ? `La meta propia de ${selectedPlatform?.name || 'esta empresa'} no está activa. Define un monto mayor que cero en Ajustes.`
+      : 'Configura una meta diaria general en Ajustes para ver tu avance.'
+    : dailySummary.net >= dailyGoal
+      ? `¡Meta alcanzada! Llevas ${formatMoney(dailySummary.net, data.settings.currency)} de ${formatMoney(dailyGoal, data.settings.currency)}${dailySummary.net > dailyGoal ? ` · ${formatMoney(dailySummary.net - dailyGoal, data.settings.currency)} por encima` : ''} · ${goalSource}.`
+      : `Llevas ${formatMoney(dailySummary.net, data.settings.currency)} de ${formatMoney(dailyGoal, data.settings.currency)} · te faltan ${formatMoney(dailyGoal - dailySummary.net, data.settings.currency)} · ${goalSource}.`;
   const region = COUNTRIES[data.settings.country];
 
   useEffect(() => {
     if (!data.settings.platforms.some((platform) => platform.id === entryPlatformId)) {
-      setEntryPlatformId(data.settings.platforms[0]?.id || 'particular');
+      setEntryPlatformId(data.settings.platforms.find((platform) => platform.favorite)?.id || data.settings.platforms[0]?.id || 'particular');
     }
     if (selectedPlatformId !== ALL_COMPANIES && !data.settings.platforms.some((platform) => platform.id === selectedPlatformId)) {
-      setSelectedPlatformId(data.settings.platforms[0]?.id || ALL_COMPANIES);
+      setSelectedPlatformId(ALL_COMPANIES);
     }
   }, [data.settings.platforms, entryPlatformId, selectedPlatformId]);
 
@@ -75,12 +93,6 @@ export default function TodayPage() {
   const changeEntryPlatform = (platformId: string) => {
     setEntryPlatformId(platformId);
     if (selectedPlatformId !== ALL_COMPANIES) setSelectedPlatformId(platformId);
-  };
-
-  const focusQuickAmount = () => window.requestAnimationFrame(() => document.getElementById('quick-entry-amount')?.focus());
-  const quickSelectPlatform = (platformId: string) => {
-    selectPlatform(platformId);
-    focusQuickAmount();
   };
 
   const openForm = (type: MovementType, platformId?: string) => {
@@ -103,17 +115,17 @@ export default function TodayPage() {
   const saveQuickMovement = (draft: MovementDraft) => addMovement(draft);
 
   const weeklyDays = useMemo(() => {
-    const monday = startOfWeek(new Date(), 1);
+    const weekStartDate = startOfWeek(today, weekStartsOn);
     return Array.from({ length: 7 }, (_, index) => {
-      const date = new Date(monday);
-      date.setDate(monday.getDate() + index);
+      const date = new Date(weekStartDate);
+      date.setDate(weekStartDate.getDate() + index);
       const rows = data.movements.filter((movement) => isSameDay(movement.createdAt, date)
         && (!selectedPlatform || movement.platformId === selectedPlatform.id));
       const summary = sumMovements(rows, data.settings);
-      return { date, label: WEEKDAY_LABELS[index], net: summary.net, records: rows.length, isToday: isSameDay(date, today) };
+      return { date, label: WEEKDAY_LABELS[date.getDay()], net: summary.net, records: rows.length, isToday: isSameDay(date, today) };
     });
-  }, [data.movements, data.settings, selectedPlatform, todayKey]);
-  const weeklyMax = Math.max(1, ...weeklyDays.map((day) => Math.max(day.net, 0)));
+  }, [data.movements, data.settings, selectedPlatform, today, weekStartsOn]);
+  const weeklyMax = Math.max(1, ...weeklyDays.map((day) => Math.abs(day.net)));
   const weeklyRange = `${formatShortDate(weeklyDays[0]?.date || today)} — ${formatShortDate(weeklyDays[6]?.date || today)}`;
 
   return <>
@@ -128,22 +140,25 @@ export default function TodayPage() {
     <section className="panel quick-company-panel" aria-label="Pestañas de empresa">
       <div className="panel-heading">
         <div><span className="panel-kicker">TUS EMPRESAS</span><h2>Elige tu vista de hoy</h2></div>
-        <Link className="panel-action" to="/app/settings#platforms">Editar empresas <ArrowRight size={14} /></Link>
+        <span className="company-selection-hint">Filtra movimientos y meta</span>
       </div>
-      <div className="company-tabs" role="tablist" aria-label="Filtrar Hoy por empresa">
-        <button className={`company-tab company-tab-all${selectedPlatformId === ALL_COMPANIES ? ' is-selected' : ''}`} type="button" role="tab" aria-selected={selectedPlatformId === ALL_COMPANIES} onClick={() => selectPlatform(ALL_COMPANIES)} style={{ '--company-color': ALL_COMPANIES_COLOR } as CSSProperties}>
+      <div className="company-tabs" role="group" aria-label="Filtrar Hoy por empresa">
+        <button className={`company-tab company-tab-all${selectedPlatformId === ALL_COMPANIES ? ' is-selected' : ''}`} type="button" aria-pressed={selectedPlatformId === ALL_COMPANIES} onClick={() => selectPlatform(ALL_COMPANIES)} style={{ '--company-color': ALL_COMPANIES_COLOR } as CSSProperties}>
           <span className="company-tab-badge"><Building2 size={17} /></span><span className="company-tab-copy"><strong>TODAS</strong><small>{todayMovements.length} mov.</small></span>
         </button>
-        {data.settings.platforms.map((platform) => {
+        {orderedPlatforms.map((platform) => {
           const selected = selectedPlatformId === platform.id;
-          const count = todayMovements.filter((movement) => movement.platformId === platform.id).length;
-          return <button className={`company-tab${selected ? ' is-selected' : ''}`} type="button" role="tab" aria-selected={selected} key={platform.id} onClick={() => selectPlatform(platform.id)} style={{ '--company-color': platform.color } as CSSProperties}>
-            <span className="company-tab-badge">{companyBadge(platform)}</span>
+          const count = platformMovementCounts.get(platform.id) || 0;
+          return <button className={`company-tab${selected ? ' is-selected' : ''}`} type="button" aria-pressed={selected} key={platform.id} onClick={() => selectPlatform(platform.id)} style={{ '--company-color': platform.color } as CSSProperties}>
+            <span className="company-tab-badge">{platform.favorite ? <span className="company-tab-favorite-mark" title="Favorita" aria-hidden="true"><Star size={9} fill="currentColor" /></span> : null}{companyBadge(platform)}</span>
             <span className="company-tab-copy"><strong>{platform.name}</strong><small>{count} {count === 1 ? 'mov.' : 'movs.'}</small></span>
           </button>;
         })}
+        <Link className="company-tab company-tab-manage" to="/app/settings#platforms" aria-label="Gestionar empresas">
+          <span className="company-tab-badge"><Settings2 size={16} /></span><span className="company-tab-copy"><strong>Gestionar</strong><small>Editar empresas</small></span>
+        </Link>
       </div>
-      {favorites.length ? <div className="favorite-shortcut-block"><span className="favorite-shortcut-label">ACCESO DIRECTO A FAVORITAS</span><div className="favorite-platforms" aria-label="Empresas favoritas">{favorites.map((platform) => <button className={`favorite-platform-button${selectedPlatformId === platform.id ? ' is-current' : ''}`} key={platform.id} type="button" style={{ '--favorite-color': platform.color } as CSSProperties} aria-pressed={selectedPlatformId === platform.id} onClick={() => quickSelectPlatform(platform.id)}><span className="favorite-platform-badge">{companyBadge(platform)}</span><span>{platform.name}</span><Plus size={15} /></button>)}</div></div> : <div className="favorites-empty">Fija tus empresas frecuentes con la estrella en Ajustes para tenerlas aquí.<Link to="/app/settings#platforms">Configurar favoritos <ArrowRight size={13} /></Link></div>}
+      <div className="company-selection-hint company-selection-hint-mobile">Esta selección filtra movimientos y meta. «Registrar en» define la empresa del nuevo movimiento.</div>
     </section>
 
     <QuickMovementEntry settings={data.settings} platformId={entryPlatform?.id || 'particular'} onPlatformChange={changeEntryPlatform} onSave={saveQuickMovement} onOpenDetails={() => openForm('income', entryPlatform?.id)} />
@@ -168,9 +183,9 @@ export default function TodayPage() {
           <div><span>Distancia</span><strong><Footprints size={14} />{dailySummary.km.toLocaleString('es', { maximumFractionDigits: 1 })} km</strong></div>
         </div>
         <div className="today-goal-progress">
-          <div className="today-goal-heading"><span><Target size={15} />{selectedPlatform?.dailyGoal ? `Meta de ${selectedPlatform.name}` : selectedPlatform ? 'Meta diaria general' : 'Meta diaria general'}</span><strong>{hasDailyGoal ? `${Math.round(goalProgress)}%` : 'Sin meta'}</strong></div>
-          <div className="today-goal-track" role="progressbar" aria-label={`Progreso hacia la meta diaria${selectedPlatform ? ` de ${selectedPlatform.name}` : ''}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(goalProgress)}><span style={{ width: `${goalProgress}%`, backgroundColor: activeColor }} /></div>
-          <small>{hasDailyGoal ? dailySummary.net >= dailyGoal ? `¡Meta alcanzada! ${formatMoney(dailyGoal, data.settings.currency)} · ${selectedPlatform?.dailyGoal ? 'meta propia' : 'meta general'}` : `${formatMoney(Math.max(0, dailyGoal - dailySummary.net), data.settings.currency)} para llegar a ${formatMoney(dailyGoal, data.settings.currency)} · ${selectedPlatform?.dailyGoal ? 'meta propia' : 'meta general'}` : 'Configura una meta diaria en Ajustes para ver tu avance.'}</small>
+          <div className="today-goal-heading"><span><Target size={15} />{selectedPlatform && usesPlatformGoal ? `Meta de ${selectedPlatform.name}` : 'Meta diaria general'}</span><strong>{hasDailyGoal ? `${displayedGoalProgress}%` : 'Sin meta'}</strong></div>
+          <div className="today-goal-track" role="progressbar" aria-label={`Progreso hacia ${selectedPlatform && usesPlatformGoal ? `la meta de ${selectedPlatform.name}` : 'la meta diaria general'}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, displayedGoalProgress)} aria-valuetext={hasDailyGoal ? `${displayedGoalProgress}% de ${formatMoney(dailyGoal, data.settings.currency)}` : 'Sin meta diaria configurada'}><span style={{ width: `${goalProgressWidth}%`, backgroundColor: activeColor }} /></div>
+          <small>{goalDescription}</small>
         </div>
         <div className="net-card-decoration" aria-hidden="true"><i /><i /><i /><i /><i /><i /><i /></div>
       </article>
@@ -195,14 +210,14 @@ export default function TodayPage() {
       <div className="today-all-net"><TrendingUp size={16} /><span>Ganancia libre general</span><strong>{formatMoney(overallSummary.net, data.settings.currency)}</strong></div>
     </section>
 
-    <section className="panel today-weekly-panel" style={activeAccentStyle} aria-label="Rendimiento semanal de lunes a domingo">
+    <section className="panel today-weekly-panel" style={activeAccentStyle} aria-label={`Rendimiento semanal desde ${WEEKDAY_LABELS[weekStartsOn]} a ${WEEKDAY_LABELS[(weekStartsOn + 6) % 7]}`}>
       <div className="panel-heading">
-        <div><span className="panel-kicker"><CalendarDays size={13} />RENDIMIENTO SEMANAL · LUNES A DOMINGO</span><h2>Tu semana, de un vistazo</h2><p>{weeklyRange} · {selectedPlatform?.name || 'todas las empresas'}</p></div>
+        <div><span className="panel-kicker"><CalendarDays size={13} />RENDIMIENTO SEMANAL · {WEEKDAY_LABELS[weekStartsOn].toUpperCase()} A {WEEKDAY_LABELS[(weekStartsOn + 6) % 7].toUpperCase()}</span><h2>Tu semana, de un vistazo</h2><p>{weeklyRange} · {selectedPlatform?.name || 'todas las empresas'}</p></div>
         <div className="today-weekly-scope"><span style={{ backgroundColor: activeColor }} />{selectedPlatform?.name || 'TODAS'}</div>
       </div>
       <div className="today-weekly-chart" role="list" aria-label="Ganancia libre diaria esta semana">
         {weeklyDays.map((day) => {
-          const height = day.net > 0 ? Math.max(8, (day.net / weeklyMax) * 100) : 3;
+          const height = day.net !== 0 ? Math.max(8, (Math.abs(day.net) / weeklyMax) * 100) : 3;
           return <div className={`today-weekly-day${day.isToday ? ' is-today' : ''}${day.net < 0 ? ' is-negative' : ''}`} role="listitem" key={day.label} title={`${day.label} ${day.date.getDate()} · ${formatMoney(day.net, data.settings.currency)} · ${day.records} movimientos`}>
             <span className="today-weekly-value">{day.net !== 0 ? formatMoney(day.net, data.settings.currency, { compact: true }) : '—'}</span>
             <div className="today-weekly-rail"><span style={{ height: `${height}%`, backgroundColor: day.net < 0 ? '#d7726b' : activeColor }} /></div>

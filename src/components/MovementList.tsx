@@ -42,7 +42,7 @@ export function MovementList({ movements, settings, onRemove, onEdit, limit }: {
           <div className={`movement-icon${isIncome ? ' is-income' : ' is-expense'}`} style={isIncome && platform ? { background: `${platform.color}18`, color: platform.color } : undefined}>{isIncome ? <ArrowDownLeft size={17} /> : <ArrowUpRight size={17} />}</div>
           <div className="movement-copy">
             <div className="movement-title-row"><strong>{platform?.name || (movement.platformId === 'viajes' ? 'Viajes' : movement.platformId === 'delivery' ? 'Delivery' : movement.platformId === 'particular' ? 'Particular' : movement.platformId)}</strong><span className="movement-time">{formatTime(movement.createdAt)}</span></div>
-            <span className="movement-description">{description}</span>
+            <span className="movement-description" title={description}>{description}</span>
             <div className="movement-meta"><PaymentIcon size={12} />{paymentMethodLabel(movement.paymentMethod, settings.country)}{movement.km ? <><span className="meta-separator">·</span>{movement.km.toLocaleString('es', { maximumFractionDigits: 1 })} km</> : null}</div>
           </div>
           <div className={`movement-amount${isIncome ? ' positive' : ''}`} title={movement.currency !== settings.currency ? `${formatMoney(originalTotal, movement.currency)} original` : undefined}><span>{isIncome ? '+' : '−'}{formatMoney(displayedTotal, settings.currency)}</span>{movement.currency !== settings.currency && <small>{formatMoney(originalTotal, movement.currency)} original</small>}</div>

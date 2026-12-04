@@ -1,5 +1,5 @@
 import type { Movement, UserSettings } from '../types';
-import { dayLabel, getPeriodRange, movementInRange, sumMovements } from './format';
+import { dayLabel, getPeriodRange, localDateKey, movementInRange, sumMovements } from './format';
 
 export function getPeriodMovements(movements: Movement[], period: 'daily' | 'weekly', weekStartsOn: 0 | 1, from = new Date()) {
   const { start, end } = getPeriodRange(period, weekStartsOn, from);
@@ -8,6 +8,8 @@ export function getPeriodMovements(movements: Movement[], period: 'daily' | 'wee
 
 export function getWeekBuckets(movements: Movement[], settings: UserSettings, from = new Date()) {
   const { start } = getPeriodRange('weekly', settings.weekStartsOn, from);
+  const selectedDateKey = localDateKey(from);
+  const isCurrentDate = selectedDateKey === localDateKey(new Date());
   return Array.from({ length: 7 }, (_, index) => {
     const date = new Date(start);
     date.setDate(start.getDate() + index);
@@ -15,7 +17,8 @@ export function getWeekBuckets(movements: Movement[], settings: UserSettings, fr
     next.setDate(date.getDate() + 1);
     const rows = movements.filter((movement) => movementInRange(movement, date, next));
     const summary = sumMovements(rows, settings);
-    return { date, label: dayLabel(date.toISOString()), ...summary, active: date.toDateString() === new Date().toDateString(), records: rows.length };
+    const dateKey = localDateKey(date);
+    return { date, label: dayLabel(`${dateKey}T12:00:00`), ...summary, active: isCurrentDate && dateKey === selectedDateKey, records: rows.length };
   });
 }
 

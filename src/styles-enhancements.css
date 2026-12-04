@@ -965,6 +965,96 @@ body,
   .numeric-keypad-enter { min-height: 42px; }
 }
 
-/* Prevent mobile focus zoom on the company selector and per-company goal editor. */
+/* One horizontal company lane, with favorites distinguished without repeating their tabs. */
+.quick-company-panel .panel-heading { gap: 12px; }
+.company-selection-hint { display: inline-flex; flex: 0 0 auto; align-items: center; color: var(--muted); font-size: 11px; font-weight: 600; }
+.company-selection-hint-mobile { display: none; }
+.company-tabs { scroll-snap-type: x proximity; scroll-padding-inline: 2px; }
+.company-tab { scroll-snap-align: start; }
+.company-tab-badge { position: relative; overflow: visible; }
+.company-tab-badge img { border-radius: inherit; }
+.company-tab-favorite-mark { position: absolute; z-index: 1; top: -6px; right: -6px; display: grid; width: 16px; height: 16px; place-items: center; color: #b88422; border: 1px solid color-mix(in srgb, var(--company-color) 27%, var(--line)); border-radius: 50%; background: var(--surface); box-shadow: 0 1px 4px rgba(12,18,30,.13); }
+.company-tab-manage { color: var(--text); text-decoration: none; }
+.company-tab-manage:hover { color: var(--text); }
+.company-tab-manage .company-tab-badge { color: var(--muted-strong); border-color: var(--line); background: var(--surface-soft); }
+.company-tab-manage:hover .company-tab-badge { color: var(--company-color); border-color: color-mix(in srgb, var(--company-color) 45%, var(--line)); }
+.company-tab-manage .company-tab-copy strong { max-width: 120px; }
+.company-tab-manage .company-tab-copy small { max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* The custom number pad overlays the page instead of changing its height or scrolling it. */
+.numeric-keypad-backdrop { position: fixed; z-index: 1300; inset: 0; background: rgba(10,16,29,.36); backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px); touch-action: none; animation: keypadBackdropIn .14s ease-out; }
+.numeric-keypad-overlay { position: fixed; z-index: 1301; right: 0; bottom: 0; left: 0; display: flex; width: min(100%, 520px); max-height: min(84vh, 620px); max-height: min(84dvh, 620px); gap: 9px; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; margin-inline: auto; padding: 11px max(14px, env(safe-area-inset-right)) calc(13px + env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); border: 1px solid var(--line); border-bottom: 0; border-radius: 19px 19px 0 0; background: var(--surface); box-shadow: 0 -15px 48px rgba(7,13,26,.24); touch-action: pan-y; animation: keypadSheetIn .18s ease-out; }
+.numeric-keypad-grabber { display: block; width: 37px; height: 4px; flex: 0 0 auto; align-self: center; margin: -2px 0 1px; border-radius: 99px; background: color-mix(in srgb, var(--muted) 42%, transparent); }
+.numeric-keypad-overlay .numeric-keypad-toolbar { gap: 8px; }
+.numeric-keypad-overlay .numeric-keypad-toolbar > span { font-size: 10px; }
+.numeric-keypad-overlay .numeric-keypad-grid { gap: 8px; }
+.numeric-keypad-overlay .numeric-keypad-key { min-height: clamp(44px, 6vh, 56px); font-size: 18px; }
+.numeric-keypad-overlay .numeric-keypad-enter { min-height: 50px; }
+.numeric-keypad-overlay button:focus-visible,
+.company-tabs button:focus-visible,
+.company-tabs a:focus-visible { outline: 3px solid color-mix(in srgb, var(--company-color, var(--accent)) 48%, white); outline-offset: 2px; }
+@keyframes keypadBackdropIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes keypadSheetIn { from { opacity: .82; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
+
+/* Keep computed summaries and weekly comparisons inside their own visual bounds. */
+.rank-value.is-negative { color: #c26657; }
+.large-chart-col.is-negative .large-chart-tip { color: #c26657; }
+.table-negative { color: #c26657 !important; font-weight: 700; }
+
+/* Prevent iOS focus zoom on the mobile inputs used for searching, amounts and settings. */
+@media (max-width: 760px) {
+  .company-selection-hint { display: none; }
+  .company-selection-hint-mobile { display: block; margin-top: 2px; color: var(--muted); font-size: 11px; line-height: 1.45; }
+  .company-tab-manage { min-width: 155px; }
+  .company-tab-manage .company-tab-copy strong { max-width: 110px; }
+  .numeric-keypad-overlay { width: 100%; max-height: min(84vh, 620px); max-height: min(84dvh, 620px); border-radius: 18px 18px 0 0; }
+  .numeric-keypad-overlay .numeric-keypad-toolbar > span { font-size: 10px; }
+  .numeric-keypad-overlay .numeric-keypad-key { min-height: 48px; }
+  .movement-form .input-icon-wrap input[type="datetime-local"] { font-size: 16px; }
+  .history-search { min-height: 44px; }
+  .history-search input,
+  .history-filters .select-with-icon select { font-size: 16px; }
+  .history-filters .select-with-icon { min-height: 44px; }
+  .settings-form-grid .field-group input,
+  .settings-form-grid .field-group select,
+  .settings-reminder-grid input { min-height: 44px; font-size: 16px; }
+  .settings-currency-input,
+  .exchange-input { min-height: 44px; }
+  .settings-currency-input input,
+  .exchange-input input,
+  .profile-name-input { font-size: 16px; }
+  .platform-main-fields > input { width: auto; min-width: 0; min-height: 44px; flex: 1 1 auto; font-size: 16px; }
+  .platform-extra-fields input,
+  .platform-extra-fields select { min-height: 44px; font-size: 16px; }
+  .platform-extra-fields label > span input { min-width: 56px; width: 56px; }
+  .platform-extra-fields label > input { min-width: 56px; width: 56px; }
+  .add-platform-fields > input,
+  .commission-add-input { min-height: 44px; }
+  .add-platform-fields > input,
+  .commission-add-input input,
+  .help-input input { font-size: 16px; }
+  .help-input input { min-height: 44px; }
+}
+
+@media (max-width: 480px) {
+  .quick-company-panel .panel-heading { flex-wrap: wrap; }
+  .company-selection-hint-mobile { font-size: 10px; }
+  .company-tab-manage { min-width: 145px; }
+  .numeric-keypad-overlay { padding-top: 10px; padding-right: max(12px, env(safe-area-inset-right)); padding-bottom: calc(12px + env(safe-area-inset-bottom)); padding-left: max(12px, env(safe-area-inset-left)); }
+  .numeric-keypad-overlay .numeric-keypad-grid { gap: 6px; }
+  .numeric-keypad-overlay .numeric-keypad-key { min-height: 46px; }
+  .numeric-keypad-overlay .numeric-keypad-enter { min-height: 48px; }
+  .history-filters { align-items: stretch; flex-direction: column; }
+  .history-summary-quick span { flex-wrap: wrap; }
+  .history-summary-quick:last-child span { max-width: 100%; }
+}
+
+@media (max-height: 520px) and (max-width: 760px) {
+  .numeric-keypad-overlay { max-height: 92vh; max-height: 92dvh; }
+  .numeric-keypad-overlay .numeric-keypad-key { min-height: 38px; }
+  .numeric-keypad-overlay .numeric-keypad-enter { min-height: 42px; }
+}
+
+/* Keep standalone registration controls above the 16px mobile zoom threshold. */
 .quick-entry-select-wrap select { font-size: 16px; }
 .platform-extra-fields .platform-goal-input input { font-size: 16px; }
