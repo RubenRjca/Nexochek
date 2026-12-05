@@ -1,9 +1,10 @@
 import { ArrowRight, Check, MailCheck, ShieldCheck, Sparkles, TimerReset } from 'lucide-react';
 import { useEffect } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Brand } from '../components/Brand';
 import { PwaInstallButton } from '../components/PwaInstallButton';
 import { useAuth } from '../context/AuthContext';
+import { usePwa } from '../context/PwaContext';
 
 interface WelcomeNavigationState {
   name?: string;
@@ -19,12 +20,19 @@ function expiryLabel(value?: string | null) {
 
 export default function WelcomePage() {
   const { user, trial, trialLoading, trialError, trialConsentRequired, isConfigured } = useAuth();
+  const { isStandalone, wasInstalled, openApp } = usePwa();
   const location = useLocation();
+  const navigate = useNavigate();
   useEffect(() => {
     const previousTitle = document.title;
     document.title = 'Bienvenido | Nexochek';
     return () => { document.title = previousTitle; };
   }, []);
+  useEffect(() => {
+    if (!user || (!isStandalone && !wasInstalled)) return;
+    if (isStandalone) navigate('/app', { replace: true });
+    else openApp('/app', true);
+  }, [isStandalone, wasInstalled, user?.id, navigate, openApp]);
   const state = (location.state || {}) as WelcomeNavigationState;
   const confirmationRequired = state.confirmationRequired === true && !user;
   const displayName = user?.name || state.name || '';

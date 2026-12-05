@@ -26,6 +26,7 @@ interface PwaContextValue {
   isStandalone: boolean;
   wasInstalled: boolean;
   promptInstall: () => Promise<'accepted' | 'dismissed' | 'unavailable'>;
+  openApp: (path?: string, replace?: boolean) => void;
 }
 
 const PWA_INSTALLED_KEY = 'nexochek.pwa-installed.v1';
@@ -36,6 +37,12 @@ function detectStandalone() {
   if (typeof window === 'undefined') return false;
   const nav = navigator as PwaNavigator;
   return Boolean(nav.standalone) || window.matchMedia?.('(display-mode: standalone)').matches === true;
+}
+
+function readInstalledHint() {
+  if (typeof window === 'undefined') return false;
+  try { return localStorage.getItem(PWA_INSTALLED_KEY) === '1'; }
+  catch { return false; }
 }
 
 function writeInstalledFlag(installed: boolean) {
@@ -60,10 +67,21 @@ function isNexochekRelatedApp(app: RelatedApplication) {
   }
 }
 
+function safeAppPath(path: string | undefined) {
+  if (typeof window === 'undefined' || !path) return '/app';
+  try {
+    const url = new URL(path, window.location.origin);
+    if (url.origin !== window.location.origin || (url.pathname !== '/app' && !url.pathname.startsWith('/app/'))) return '/app';
+    return `${url.pathname}${url.search}${url.hash}`;
+  } catch {
+    return '/app';
+  }
+}
+
 export function PwaProvider({ children }: { children: ReactNode }) {
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isStandalone, setIsStandalone] = useState(detectStandalone);
-  const [wasInstalled, setWasInstalled] = useState(false);
+  const [wasInstalled, setWasInstalled] = useState(() => detectStandalone() || readInstalledHint());
 
   useEffect(() => {
     let mounted = true;
@@ -82,23 +100,22 @@ export function PwaProvider({ children }: { children: ReactNode }) {
       }
       if (installedEventSeen) return;
 
+      const installedHint = readInstalledHint();
       const getInstalledRelatedApps = (navigator as PwaNavigator).getInstalledRelatedApps;
       if (!getInstalledRelatedApps) {
-        // A saved local flag alone cannot prove the app is still installed.
-        setWasInstalled(false);
-        writeInstalledFlag(false);
+        // The hint lets us attempt direct opening where the browser cannot query installed PWAs.
+        setWasInstalled(installedHint);
         return;
       }
       try {
         const relatedApps = await getInstalledRelatedApps.call(navigator);
         if (!mounted || version !== refreshVersion || installedEventSeen) return;
-        const installed = relatedApps.some(isNexochekRelatedApp);
+        const installed = relatedApps.some(isNexochekRelatedApp) || installedHint;
         setWasInstalled(installed);
         writeInstalledFlag(installed);
       } catch {
         if (!mounted || version !== refreshVersion || installedEventSeen) return;
-        setWasInstalled(false);
-        writeInstalledFlag(false);
+        setWasInstalled(installedHint);
       }
     };
 
@@ -148,12 +165,19 @@ export function PwaProvider({ children }: { children: ReactNode }) {
     }
   }, [installPrompt]);
 
+  const openApp = useCallback((path = '/app', replace = false) => {
+    const destination = safeAppPath(path);
+    if (replace) window.location.replace(destination);
+    else window.location.assign(destination);
+  }, []);
+
   const value = useMemo(() => ({
     canPromptInstall: Boolean(installPrompt),
     isStandalone,
     wasInstalled,
     promptInstall,
-  }), [installPrompt, isStandalone, wasInstalled, promptInstall]);
+    openApp,
+  }), [installPrompt, isStandalone, wasInstalled, promptInstall, openApp]);
 
   return <PwaContext.Provider value={value}>{children}</PwaContext.Provider>;
 }

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { ArrowDownToLine, ArrowUpRight, BadgeCheck, Bike, Check, ChevronDown, Cloud, Copy, FileSpreadsheet, Globe2, ImagePlus, LogOut, Palette, Plus, RefreshCcw, Save, ShieldCheck, SlidersHorizontal, Sparkles, Star, Trash2, UserRound, Users, Volume2, WalletCards } from 'lucide-react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useFinance } from '../context/FinanceContext';
 import { SecuritySeal } from '../components/SecuritySeal';
@@ -53,7 +53,6 @@ function OptionalNumericSettingInput({ value, onCommit, ariaLabel, placeholder }
 
 export default function SettingsPage() {
   const { user, updateUser, signOutAll } = useAuth();
-  const navigate = useNavigate();
   const { data, exchangeRates, updateSettings, setTheme, setSkin, exportBackup, exportCsv, resetDemo } = useFinance();
   const { settings } = data;
   const localCurrency = COUNTRIES[settings.country].currency;
@@ -243,11 +242,12 @@ export default function SettingsPage() {
     setSecurityMessage('');
     try {
       const result = await signOutAll();
-      if (result.error) { setSecurityMessage(result.error); return; }
-      navigate('/login', { replace: true });
+      if (result.error) setSecurityMessage(result.error);
     } catch {
-      setSecurityMessage('No pudimos cerrar las sesiones. Inténtalo de nuevo con conexión.');
+      setSecurityMessage('No pudimos cerrar las sesiones de forma segura. Inténtalo de nuevo con conexión.');
     } finally {
+      // signOutAll clears this browser's credentials even if revoking other sessions fails.
+      window.location.replace('/login');
       setSecurityBusy(false);
     }
   };

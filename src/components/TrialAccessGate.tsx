@@ -1,12 +1,11 @@
 import { useState } from 'react';
 import { ArrowLeft, CreditCard, LogOut, RefreshCw, ShieldAlert, TimerReset } from 'lucide-react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { Brand } from './Brand';
 import { useAuth } from '../context/AuthContext';
 
 export function TrialAccessGate({ error }: { error?: string }) {
   const { user, trial, trialError, refreshTrial, signOut } = useAuth();
-  const navigate = useNavigate();
   const [retrying, setRetrying] = useState(false);
   const blockedByDevice = trial?.status === 'used';
   const expired = trial?.status === 'expired';
@@ -21,7 +20,8 @@ export function TrialAccessGate({ error }: { error?: string }) {
 
   const leave = async () => {
     await signOut();
-    navigate('/login?next=%2Fapp', { replace: true });
+    // Replace the protected route after clearing credentials; Back must not restore this gate.
+    window.location.replace('/login');
   };
 
   return <div className="trial-gate-page">

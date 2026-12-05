@@ -27,11 +27,11 @@ function DeviceTrialConsentGate({ onAccept }: { onAccept: () => void }) {
       <span className="device-trial-consent-icon"><TimerReset size={24} /></span>
       <span className="eyebrow eyebrow-on-light">NEXOCHEK · PRUEBA GRATUITA</span>
       <h1>Antes de iniciar tus 30 días</h1>
-      <p>Para conservar la fecha de la prueba, Nexochek guarda un ID aleatorio de instalación en el navegador y calcula en este dispositivo un hash de señales técnicas básicas, como la familia del navegador y sistema, pantalla, idioma y zona horaria. El servidor recibe el UUID y los hashes, no esos atributos en claro.</p>
-      <p>Es una señal probabilística, no una identidad de hardware: puede cambiar al borrar datos o cambiar de navegador o ajustes, y no garantiza reconocer el mismo equipo. No usamos GPS.</p>
-      <label className="device-trial-consent-check"><input type="checkbox" checked={accepted} onChange={(event) => setAccepted(event.target.checked)} /><span>Entiendo y acepto este uso para administrar mi prueba gratuita de 30 días.</span></label>
+      <p>Para evitar que la prueba gratuita se reinicie al cambiar de cuenta, Nexochek guarda un identificador aleatorio de esta instalación y una señal general del navegador, convertida en hash. El identificador y el consentimiento se registran en Supabase.</p>
+      <p>La señal es aproximada: puede cambiar si borras los datos o modificas el navegador, y no identifica tu equipo con certeza. No usamos GPS ni vendemos tu información personal.</p>
+      <label className="device-trial-consent-check"><input type="checkbox" checked={accepted} onChange={(event) => setAccepted(event.target.checked)} /><span>Acepto este uso del identificador para administrar mi prueba gratuita de 30 días.</span></label>
       <button className="button button-primary button-large full-width" type="button" disabled={!accepted} onClick={onAccept}>Aceptar y activar la prueba <ArrowRight size={16} /></button>
-      <Link className="device-trial-consent-privacy" to="/privacidad"><ShieldCheck size={14} /> Leer la política de privacidad</Link>
+      <div className="device-trial-consent-links"><Link className="device-trial-consent-privacy" to="/terminos" replace><ShieldCheck size={14} /> Términos</Link><Link className="device-trial-consent-privacy" to="/privacidad" replace><ShieldCheck size={14} /> Privacidad</Link></div>
     </section>
   </main>;
 }

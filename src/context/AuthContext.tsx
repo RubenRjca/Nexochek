@@ -534,35 +534,46 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Remove the server-side session marker before clearing local credentials so
       // a copied access token cannot keep reading private data after sign-out.
       try { await client.rpc('nexochek_unregister_active_session'); } catch { /* local sign-out must still complete offline */ }
-      await client.auth.signOut({ scope: 'local' });
+      try { await client.auth.signOut({ scope: 'local' }); } catch { /* clear the app's local user even if Auth is unreachable */ }
     }
     writeLocalUser(null);
     setUser(null);
     setSessionStatus('idle');
+    setSessionNotice(null);
+    setTrial(null);
+    setTrialLoading(false);
+    setTrialError(null);
+    setTrialConsentRequired(false);
     activeSessionIdRef.current = null;
   };
 
   const signOutAll = async (): Promise<AuthResult> => {
     const client = supabase;
+    let errorMessage: string | undefined;
     if (client) {
       try { await client.rpc('nexochek_unregister_active_session'); } catch { /* do not trap the user in a session */ }
-      const { error } = await client.auth.signOut({ scope: 'global' });
-      if (error) {
+      try {
+        const { error } = await client.auth.signOut({ scope: 'global' });
+        if (error) errorMessage = error.message;
+      } catch (error) {
+        errorMessage = error instanceof Error ? error.message : 'No pudimos revocar todas las sesiones.';
+      }
+      if (errorMessage) {
         // The active-session marker is already removed; clear this browser too so
         // an Auth network error cannot leave a signed-in but blocked UI behind.
-        await client.auth.signOut({ scope: 'local' });
-        writeLocalUser(null);
-        setUser(null);
-        setSessionStatus('idle');
-        activeSessionIdRef.current = null;
-        return { error: error.message };
+        try { await client.auth.signOut({ scope: 'local' }); } catch { /* local state is cleared below */ }
       }
     }
     writeLocalUser(null);
     setUser(null);
     setSessionStatus('idle');
+    setSessionNotice(null);
+    setTrial(null);
+    setTrialLoading(false);
+    setTrialError(null);
+    setTrialConsentRequired(false);
     activeSessionIdRef.current = null;
-    return { message: 'Se cerraron las sesiones activas.' };
+    return errorMessage ? { error: errorMessage } : { message: 'Se cerraron las sesiones activas.' };
   };
 
   const updateUser = (patch: Partial<AppUser>) => {

@@ -159,7 +159,8 @@ export function AppShell() {
     setAccountOpen(false);
     setQuickMode('closed');
     await signOut();
-    navigate('/login?next=%2Fapp', { replace: true });
+    // Replace the current history entry so Back cannot restore a signed-out workspace.
+    window.location.replace('/login');
   };
 
   return (
