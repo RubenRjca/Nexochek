@@ -227,7 +227,6 @@ export default function TodayPage() {
       };
     });
   }, [data.movements, data.settings, selectedPlatform, today, weekStartsOn]);
-  const weeklyMax = Math.max(1, ...weeklyDays.map((day) => Math.abs(day.net)));
   const weeklyRange = `${formatShortDate(weeklyDays[0]?.date || today)} — ${formatShortDate(weeklyDays[6]?.date || today)}`;
 
   const resetCardOrder = () => setCardOrder([...DEFAULT_TODAY_CARD_ORDER]);
@@ -380,22 +379,19 @@ export default function TodayPage() {
       </div>
       <div className="today-weekly-chart" role="list" aria-label="Ganancia libre y avance diario hacia la meta de esta semana">
         {weeklyDays.map((day) => {
-          const height = day.net !== 0 ? Math.max(8, (Math.abs(day.net) / weeklyMax) * 100) : 3;
-          const progressLabel = day.hasDailyGoal ? `${Math.round(day.progressPercent)}%` : 'Sin meta';
+          const progressLabel = day.hasDailyGoal ? `${Math.round(day.progressWidth)}%` : 'Sin meta';
           const goalLabel = day.hasDailyGoal ? formatMoney(day.dailyGoal, data.settings.currency, { compact: true }) : '—';
           const accessibleLabel = `${day.label} ${day.date.getDate()} · neto ${formatMoney(day.net, data.settings.currency)} · ${day.hasDailyGoal ? `meta diaria ${formatMoney(day.dailyGoal, data.settings.currency)}, progreso ${progressLabel}` : 'meta diaria sin configurar'} · ${day.records} movimientos`;
           return <div className={`today-weekly-day${day.isToday ? ' is-today' : ''}${day.net < 0 ? ' is-negative' : ''}`} role="listitem" key={day.label} title={accessibleLabel}>
-            <span className="today-weekly-value">{day.net !== 0 ? formatMoney(day.net, data.settings.currency, { compact: true }) : '—'}</span>
-            <div className="today-weekly-rail" aria-hidden="true"><span style={{ height: `${height}%`, backgroundColor: day.net < 0 ? '#d7726b' : activeColor }} /></div>
+            <span className="today-weekly-goal-label" aria-label={day.hasDailyGoal ? `Meta diaria ${formatMoney(day.dailyGoal, data.settings.currency)}` : 'Sin meta diaria'}>{goalLabel}</span>
+            <div className="today-weekly-rail" role="progressbar" aria-label={`Progreso del ${day.label} hacia la meta diaria`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={day.hasDailyGoal ? Math.round(day.progressWidth) : 0} aria-valuetext={day.hasDailyGoal ? `${progressLabel} de ${formatMoney(day.dailyGoal, data.settings.currency)}` : 'Sin meta diaria configurada'}><span style={{ height: `${day.hasDailyGoal ? day.progressWidth : 0}%`, backgroundColor: activeColor }} /></div>
             <strong>{day.label}</strong>
             <span className="today-weekly-progress-label">{progressLabel}</span>
-            <div className="today-weekly-progress-track" role="progressbar" aria-label={`Progreso del ${day.label} hacia la meta diaria`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={day.hasDailyGoal ? Math.round(day.progressWidth) : 0} aria-valuetext={day.hasDailyGoal ? `${progressLabel} de ${formatMoney(day.dailyGoal, data.settings.currency)}` : 'Sin meta diaria configurada'}><span style={{ width: `${day.progressWidth}%`, backgroundColor: activeColor }} /></div>
-            <small className="today-weekly-goal-amount" aria-label={day.hasDailyGoal ? `Meta diaria ${formatMoney(day.dailyGoal, data.settings.currency)}` : 'Sin meta diaria'}>{goalLabel}</small>
             <small className="today-weekly-date">{day.date.getDate()}</small>
           </div>;
         })}
       </div>
-      <div className="today-weekly-foot"><span><span style={{ backgroundColor: activeColor }} /> Neto y progreso diario hacia la meta de cada día</span><span>7 días calendario · ciclo de meta de {data.settings.weekCycleDays} días.</span></div>
+      <div className="today-weekly-foot"><span><span style={{ backgroundColor: activeColor }} /> Avance de ganancia libre hacia la meta diaria</span><span>7 días calendario · ciclo de meta de {data.settings.weekCycleDays} días.</span></div>
     </section>,
   };
 

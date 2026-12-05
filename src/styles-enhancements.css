@@ -782,15 +782,14 @@ body,
 .today-weekly-scope > span,
 .today-weekly-foot > span:first-child > span { width: 9px; height: 9px; flex: 0 0 auto; border-radius: 50%; }
 .today-weekly-chart { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: clamp(5px, 2vw, 15px); height: 216px; margin-top: 18px; padding-top: 5px; }
-.today-weekly-day { display: grid; min-width: 0; grid-template-rows: 23px minmax(0, 1fr) 19px 16px; justify-items: center; gap: 4px; }
-.today-weekly-value { max-width: 100%; overflow: hidden; color: var(--muted); font-size: 10px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
-.today-weekly-rail { display: flex; width: min(43px, 74%); min-height: 112px; align-self: stretch; align-items: flex-end; overflow: hidden; border: 1px solid var(--line); border-radius: 9px; background: var(--surface-soft); }
-.today-weekly-rail > span { display: block; width: 100%; min-height: 3px; border-radius: 8px 8px 3px 3px; transition: height .22s ease; }
+.today-weekly-day { display: grid; min-width: 0; grid-template-rows: 20px minmax(0, 1fr) 18px 14px 15px; justify-items: center; gap: 4px; }
+.today-weekly-goal-label { max-width: 100%; overflow: hidden; color: var(--muted-strong); font-size: 9px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.today-weekly-rail { display: flex; width: min(43px, 74%); min-height: 0; align-self: stretch; align-items: flex-end; overflow: hidden; border: 1px solid var(--line); border-radius: 9px; background: var(--surface-soft); }
+.today-weekly-rail > span { display: block; width: 100%; flex: 0 0 auto; border-radius: 8px 8px 3px 3px; transition: height .22s ease; }
 .today-weekly-day > strong { color: var(--muted-strong); font-size: 12px; font-weight: 730; }
 .today-weekly-day > small { color: var(--muted); font-size: 10px; }
 .today-weekly-day.is-today > strong { color: var(--company-color); }
 .today-weekly-day.is-today .today-weekly-rail { border-color: color-mix(in srgb, var(--company-color) 36%, var(--line)); box-shadow: 0 0 0 2px color-mix(in srgb, var(--company-color) 9%, transparent); }
-.today-weekly-day.is-negative .today-weekly-value { color: #c2685d; }
 .today-weekly-foot { display: flex; align-items: center; justify-content: space-between; gap: 9px; margin-top: 15px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11px; }
 .today-weekly-foot > span:first-child { display: inline-flex; align-items: center; gap: 7px; color: var(--muted-strong); font-weight: 700; }
 
@@ -866,8 +865,7 @@ body,
   .today-financial-summary .overview-stat strong { font-size: clamp(13px, 3.3vw, 16px); }
   .today-weekly-panel { padding: 15px; }
   .today-weekly-chart { height: 194px; gap: 4px; margin-top: 13px; }
-  .today-weekly-rail { width: min(34px, 72%); min-height: 96px; }
-  .today-weekly-value { font-size: 9px; }
+  .today-weekly-rail { width: min(34px, 72%); }
   .today-weekly-day > strong { font-size: 11px; }
   .today-weekly-foot { align-items: flex-start; flex-direction: column; font-size: 10px; }
   .platform-config-row { align-items: flex-start; }
@@ -941,9 +939,8 @@ body,
   .today-weekly-panel .panel-heading p { font-size: 10px; }
   .today-weekly-scope { min-height: 31px; padding-inline: 8px; font-size: 10px; }
   .today-weekly-chart { height: 176px; grid-template-rows: 1fr; gap: 3px; }
-  .today-weekly-day { grid-template-rows: 20px minmax(0, 1fr) 17px 14px; gap: 3px; }
-  .today-weekly-rail { width: min(29px, 70%); min-height: 86px; border-radius: 7px; }
-  .today-weekly-value { font-size: 8px; }
+  .today-weekly-day { grid-template-rows: 20px minmax(0, 1fr) 17px 14px 15px; gap: 3px; }
+  .today-weekly-rail { width: min(29px, 70%); border-radius: 7px; }
   .today-weekly-day > strong { font-size: 10px; }
   .today-weekly-day > small { font-size: 9px; }
   .platform-extra-fields { gap: 7px 10px; }
@@ -1123,42 +1120,58 @@ body,
 .today-company-summary .net-usd-reference > span { color: #9eabc2; }
 .today-weekly-chart { height: 222px; }
 .today-weekly-day {
-  grid-template-rows: 22px minmax(0, 1fr) 16px 13px 4px 14px 15px;
+  grid-template-rows: 20px minmax(0, 1fr) 18px 14px 15px;
   gap: 3px;
 }
 .today-weekly-rail { min-height: 0; }
+.today-weekly-goal-label { font-size: 8px; }
 .today-weekly-progress-label { max-width: 100%; overflow: hidden; color: var(--muted); font-size: 8px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
-.today-weekly-progress-track { width: min(41px, 84%); height: 4px; overflow: hidden; border-radius: 99px; background: var(--line); }
-.today-weekly-progress-track > span { display: block; height: 100%; border-radius: inherit; transition: width .22s ease; }
-.today-weekly-day > .today-weekly-goal-amount { max-width: 100%; overflow: hidden; color: var(--muted-strong); font-size: 8px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
 .today-weekly-day > .today-weekly-date { color: var(--muted); font-size: 9px; }
 .today-weekly-day.is-today .today-weekly-progress-label { color: var(--company-color); }
 .today-weekly-day.is-negative .today-weekly-progress-label { color: #c2685d; }
 
-.platform-settings .platform-config-row { gap: 8px; padding-block: 7px; }
-.platform-settings .platform-config-badge { width: 29px; height: 29px; border-radius: 8px; font-size: 11px; }
-.platform-settings .platform-config-fields { gap: 5px; }
-.platform-settings .platform-extra-fields { gap: 8px 12px; }
-.platform-settings .platform-main-fields > input { height: 28px; }
+.platform-settings .platform-config-row { align-items: flex-start; gap: 8px; padding-block: 7px; }
+.platform-settings .platform-config-badge { width: 30px; height: 30px; border-radius: 8px; font-size: 14px; }
+.platform-settings .platform-config-fields { gap: 6px; }
+.platform-settings .platform-main-fields { gap: 6px; }
+.platform-settings .platform-main-fields > input { height: 30px; min-height: 30px; padding-inline: 9px; font-size: 14px; }
+.platform-settings .platform-extra-fields { align-items: center; gap: 7px 10px; }
+.platform-settings .platform-extra-fields > label { gap: 5px; font-size: 14px; line-height: 1.3; }
+.platform-settings .platform-extra-fields input,
+.platform-settings .platform-extra-fields select { height: 30px; min-height: 30px; padding-inline: 6px; font-size: 14px; }
+.platform-settings .platform-extra-fields label > span input { width: 56px; }
+.platform-settings .platform-extra-fields label > input { width: 52px; }
+.platform-settings .platform-extra-fields label > span > small { font-size: 12px; }
+.platform-settings .platform-goal-input input { width: 74px; }
+.platform-settings .add-platform-fields > input { height: 32px; min-height: 32px; font-size: 14px; }
+.platform-settings .commission-add-input { width: 71px; height: 32px; min-height: 32px; }
+.platform-settings .commission-add-input input { width: 41px; font-size: 14px; }
+.platform-settings .commission-add-input > span { font-size: 13px; }
+.platform-settings .platform-help { margin-top: 8px; font-size: 12px; line-height: 1.45; }
 
 @media (max-width: 760px) {
   .today-card-handlebar { width: 31px; height: 31px; }
   .today-card-grip { width: 30px; height: 30px; min-height: 30px; }
   .today-weekly-chart { height: 203px; }
-  .today-weekly-progress-label { font-size: 7px; }
-  .today-weekly-day > .today-weekly-goal-amount { font-size: 7px; }
+  .today-weekly-progress-label,
+  .today-weekly-goal-label { font-size: 7px; }
   .today-weekly-rail { min-height: 0; }
-  .platform-settings .platform-config-row { padding-block: 6px; }
-  .platform-settings .platform-config-fields { gap: 6px; }
+  .platform-settings .platform-config-row { gap: 7px; padding-block: 6px; }
+  .platform-settings .platform-config-fields { gap: 7px; }
+  .platform-settings .platform-extra-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 8px 10px; }
+  .platform-settings .platform-extra-fields > label { min-width: 0; flex-direction: column; align-items: flex-start; gap: 4px; }
+  .platform-settings .platform-extra-fields > label > span { width: 100%; }
+  .platform-settings .platform-extra-fields > label > input,
+  .platform-settings .platform-extra-fields > label > select { width: 100%; max-width: 120px; }
 }
 
 @media (max-width: 480px) {
   .today-heading .today-order-reset { top: 0; width: 27px; height: 27px; min-height: 27px; }
   .today-weekly-chart { height: 184px; }
-  .today-weekly-day { grid-template-rows: 20px minmax(0, 1fr) 15px 12px 4px 13px 14px; gap: 2px; }
+  .today-weekly-day { grid-template-rows: 20px minmax(0, 1fr) 16px 13px 14px; gap: 2px; }
   .today-weekly-rail { min-height: 0; width: min(29px, 70%); }
-  .today-weekly-progress-label { font-size: 6px; }
-  .today-weekly-day > .today-weekly-goal-amount { font-size: 6px; }
+  .today-weekly-progress-label,
+  .today-weekly-goal-label { font-size: 6px; }
   .today-weekly-day > .today-weekly-date { font-size: 8px; }
   .platform-settings .platform-config-row { gap: 6px; }
 }
