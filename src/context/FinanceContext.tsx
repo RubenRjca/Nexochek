@@ -3,14 +3,29 @@ import { COUNTRIES, DEFAULT_SETTINGS, emptyFinanceData, makeSampleMovements, pla
 import { useAuth } from './AuthContext';
 import { supabase } from '../lib/supabase';
 import { getReferenceRate } from '../lib/format';
+import { countryDateKey, fetchOfficialExchangeRate, readExchangeRateCache, saveExchangeRateSnapshot, type ExchangeRateCache } from '../lib/exchangeRates';
 import { playConfirmationSound } from '../lib/confirmationSound';
-import type { CurrencyCode, FinanceData, Movement, MovementType, PaymentMethod, ThemeMode, ThemeSkin, UserSettings } from '../types';
+import type { CountryCode, CurrencyCode, FinanceData, Movement, MovementType, PaymentMethod, ThemeMode, ThemeSkin, UserSettings } from '../types';
 
 const STORAGE_PREFIX = 'nexochek.finance.';
 const PUBLIC_THEME_KEY = 'nexochek.public-theme.v1';
 
 function isCurrencyCode(value: unknown): value is CurrencyCode {
   return value === 'VES' || value === 'COP' || value === 'PEN' || value === 'USD';
+}
+
+function isWeekCycleDays(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 31;
+}
+
+function normalizeGoalAmount(value: unknown, fallback = 0) {
+  const amount = Number(value);
+  return Number.isFinite(amount) && amount >= 0 ? Math.round((amount + Number.EPSILON) * 100) / 100 : fallback;
+}
+
+function inferWeekCycleDays(dailyGoal: number, weeklyGoal: number, fallback = 7) {
+  if (!Number.isFinite(dailyGoal) || dailyGoal <= 0 || !Number.isFinite(weeklyGoal) || weeklyGoal <= 0) return fallback;
+  return Math.max(1, Math.min(31, Math.round(weeklyGoal / dailyGoal)));
 }
 
 function isThemeSkin(value: unknown): value is ThemeSkin {
@@ -50,6 +65,7 @@ interface MovementInput {
 
 interface FinanceContextValue {
   data: FinanceData;
+  exchangeRates: ExchangeRateCache;
   updateSettings: (patch: Partial<UserSettings>) => void;
   setTheme: (theme: ThemeMode) => void;
   setSkin: (skin: ThemeSkin) => void;
@@ -68,7 +84,7 @@ function storageKey(userId?: string) {
   return `${STORAGE_PREFIX}${userId || 'anonymous'}`;
 }
 
-function loadLocal(userId: string, country: 'VE' | 'CO' | 'PE', demo: boolean): FinanceData {
+function loadLocal(userId: string, country: CountryCode, demo: boolean): FinanceData {
   try {
     const raw = localStorage.getItem(storageKey(userId));
     if (raw) {
@@ -77,6 +93,22 @@ function loadLocal(userId: string, country: 'VE' | 'CO' | 'PE', demo: boolean): 
       const fallback = emptyFinanceData(savedCountry, demo);
       const legacySoundPreference = readLegacySoundPreference(userId, fallback.settings.soundOnRegister);
       const savedCurrency = isCurrencyCode(parsed.settings?.currency) ? parsed.settings.currency : fallback.settings.currency;
+      const savedCycleDaysValue = Number(parsed.settings?.weekCycleDays);
+      const dailyGoal = normalizeGoalAmount(parsed.settings?.dailyGoal, fallback.settings.dailyGoal);
+      const storedWeeklyGoal = normalizeGoalAmount(parsed.settings?.weeklyGoal, fallback.settings.weeklyGoal);
+      const weekCycleDays = isWeekCycleDays(savedCycleDaysValue)
+        ? savedCycleDaysValue
+        : inferWeekCycleDays(dailyGoal, storedWeeklyGoal);
+      const normalizedDailyGoal = dailyGoal > 0 ? dailyGoal : storedWeeklyGoal > 0 ? normalizeGoalAmount(storedWeeklyGoal / weekCycleDays) : dailyGoal;
+      const weeklyGoal = normalizeGoalAmount(normalizedDailyGoal * weekCycleDays);
+      const cachedLocalRate = savedCurrency === COUNTRIES[savedCountry].currency ? readExchangeRateCache()[savedCountry]?.rate : undefined;
+      const savedExchangeRate = Number(parsed.settings?.exchangeRate);
+      const exchangeRateManual = savedCurrency !== 'USD' && parsed.settings?.exchangeRateManual === true;
+      const exchangeRate = savedCurrency === 'USD'
+        ? 1
+        : exchangeRateManual && Number.isFinite(savedExchangeRate) && savedExchangeRate > 0
+          ? savedExchangeRate
+          : cachedLocalRate || (Number.isFinite(savedExchangeRate) && savedExchangeRate > 0 ? savedExchangeRate : getReferenceRate(savedCurrency));
       const savedPlatforms = Array.isArray(parsed.settings?.platforms) ? parsed.settings.platforms : fallback.settings.platforms;
       const savedMovements = Array.isArray(parsed.movements) ? parsed.movements as Movement[] : fallback.movements;
       const movements = savedMovements.map((movement) => {
@@ -99,6 +131,11 @@ function loadLocal(userId: string, country: 'VE' | 'CO' | 'PE', demo: boolean): 
           ...(parsed.settings || {}),
           country: savedCountry,
           currency: savedCurrency,
+          exchangeRate,
+          exchangeRateManual,
+          dailyGoal: normalizedDailyGoal,
+          weeklyGoal,
+          weekCycleDays,
           platforms: platformsForCountry(savedCountry, savedPlatforms),
           soundOnRegister: typeof parsed.settings?.soundOnRegister === 'boolean' ? parsed.settings.soundOnRegister : legacySoundPreference,
           dailyPhrasesEnabled: typeof parsed.settings?.dailyPhrasesEnabled === 'boolean' ? parsed.settings.dailyPhrasesEnabled : fallback.settings.dailyPhrasesEnabled,
@@ -179,6 +216,7 @@ function movementPayload(movement: Movement, fallbackRate: number) {
 export function FinanceProvider({ children }: { children: ReactNode }) {
   const { user, sessionStatus, isConfigured } = useAuth();
   const [data, setData] = useState<FinanceData>(() => ({ ...emptyFinanceData(), theme: readPublicTheme() }));
+  const [exchangeRates, setExchangeRates] = useState<ExchangeRateCache>(() => readExchangeRateCache());
   const [dataOwnerId, setDataOwnerId] = useState<string | undefined>();
   const [hydrated, setHydrated] = useState(false);
   const [online, setOnline] = useState(() => typeof navigator === 'undefined' || navigator.onLine);
@@ -210,6 +248,48 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   }, [user?.id]);
 
   useEffect(() => {
+    if (!user || !hydrated || dataOwnerId !== user.id) return;
+    const country = data.settings.country;
+    const localCurrency = COUNTRIES[country].currency;
+    const checkedOn = countryDateKey(country);
+    const cache = readExchangeRateCache();
+    const cached = cache[country];
+    setExchangeRates(cache);
+
+    if (cached && data.settings.currency === localCurrency && !data.settings.exchangeRateManual) {
+      setData((current) => current.settings.country === country
+        && current.settings.currency === localCurrency
+        && !current.settings.exchangeRateManual
+        && current.settings.exchangeRate !== cached.rate
+        ? { ...current, settings: { ...current.settings, exchangeRate: cached.rate } }
+        : current);
+    }
+    if (cached?.checkedOn === checkedOn || !online) return;
+
+    let cancelled = false;
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 9_000);
+    void fetchOfficialExchangeRate(country, checkedOn, controller.signal).then((snapshot) => {
+      if (cancelled) return;
+      const nextCache = saveExchangeRateSnapshot(country, snapshot);
+      setExchangeRates(nextCache);
+      setData((current) => current.settings.country === country
+        && current.settings.currency === localCurrency
+        && !current.settings.exchangeRateManual
+        ? { ...current, settings: { ...current.settings, exchangeRate: snapshot.rate, exchangeRateManual: false } }
+        : current);
+    }).catch(() => {
+      // Offline or unavailable sources leave the last locally saved official rate in place.
+    }).finally(() => window.clearTimeout(timeout));
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+      window.clearTimeout(timeout);
+    };
+  }, [user?.id, hydrated, dataOwnerId, data.settings.country, data.settings.currency, online]);
+
+  useEffect(() => {
     const client = supabase;
     if (!user || user.isDemo || !client || (isConfigured && sessionStatus !== 'active')) return;
     let cancelled = false;
@@ -220,6 +300,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         client.from('goals').select('*').eq('user_id', user.id),
       ]);
       if (cancelled) return;
+      const hasRemoteSettings = Boolean(settingsResult.data && !settingsResult.error);
       let pendingOAuthCountry: UserSettings['country'] | undefined;
       try {
         const savedCountry = sessionStorage.getItem('nexochek.google-oauth-country');
@@ -231,16 +312,33 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
           const row = settingsResult.data;
           const remoteCountry = pendingOAuthCountry || (row.country === 'CO' || row.country === 'PE' || row.country === 'VE' ? row.country : current.settings.country);
           const remoteCurrency = pendingOAuthCountry ? current.settings.currency : ['VES', 'COP', 'PEN', 'USD'].includes(String(row.currency)) ? row.currency as UserSettings['currency'] : current.settings.currency;
-          const remoteExchangeRate = pendingOAuthCountry
-            ? current.settings.currency === COUNTRIES[pendingOAuthCountry].currency ? COUNTRIES[pendingOAuthCountry].initialRate : current.settings.exchangeRate
-            : Number(row.exchange_rate ?? current.settings.exchangeRate);
+          const exchangeRateManual = remoteCurrency !== 'USD' && !pendingOAuthCountry && row.exchange_rate_manual === true;
+          const remoteCycleValue = Number(row.week_cycle_days);
+          const storedDailyGoal = normalizeGoalAmount(row.daily_goal, current.settings.dailyGoal);
+          const storedWeeklyGoal = normalizeGoalAmount(row.weekly_goal, current.settings.weeklyGoal);
+          const weekCycleDays = pendingOAuthCountry
+            ? current.settings.weekCycleDays
+            : isWeekCycleDays(remoteCycleValue)
+              ? remoteCycleValue
+              : inferWeekCycleDays(storedDailyGoal, storedWeeklyGoal, current.settings.weekCycleDays);
+          const rawDailyGoal = pendingOAuthCountry ? current.settings.dailyGoal : storedDailyGoal;
+          const rawWeeklyGoal = pendingOAuthCountry ? current.settings.weeklyGoal : storedWeeklyGoal;
+          const dailyGoal = rawDailyGoal > 0 ? rawDailyGoal : rawWeeklyGoal > 0 ? normalizeGoalAmount(rawWeeklyGoal / weekCycleDays) : rawDailyGoal;
+          const weeklyGoal = pendingOAuthCountry ? rawWeeklyGoal : normalizeGoalAmount(dailyGoal * weekCycleDays);
+          const remoteExchangeRate = remoteCurrency === 'USD'
+            ? 1
+            : pendingOAuthCountry
+              ? current.settings.currency === COUNTRIES[pendingOAuthCountry].currency ? COUNTRIES[pendingOAuthCountry].initialRate : current.settings.exchangeRate
+              : Number(row.exchange_rate ?? current.settings.exchangeRate);
           remoteSettings = {
             ...current.settings,
             country: remoteCountry,
             currency: remoteCurrency,
-            exchangeRate: remoteExchangeRate,
-            dailyGoal: pendingOAuthCountry ? current.settings.dailyGoal : Number(row.daily_goal ?? current.settings.dailyGoal),
-            weeklyGoal: pendingOAuthCountry ? current.settings.weeklyGoal : Number(row.weekly_goal ?? current.settings.weeklyGoal),
+            exchangeRate: Number.isFinite(remoteExchangeRate) && remoteExchangeRate > 0 ? remoteExchangeRate : getReferenceRate(remoteCurrency),
+            exchangeRateManual,
+            dailyGoal,
+            weeklyGoal,
+            weekCycleDays,
             weekStartsOn: (Number(row.week_starts_on) === 0 ? 0 : 1) as 0 | 1,
             vehicleType: String(row.vehicle_type || current.settings.vehicleType),
             wearCostPerKm: Number(row.wear_cost_per_km || 0),
@@ -249,11 +347,19 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
             reminderDate: String(row.reminder_date || ''),
           };
         }
-        const goalRows = !pendingOAuthCountry && !goalsResult.error && Array.isArray(goalsResult.data) ? goalsResult.data as Array<{ period: string; amount: number }> : [];
+        const goalRows = !pendingOAuthCountry && !hasRemoteSettings && !goalsResult.error && Array.isArray(goalsResult.data)
+          ? goalsResult.data as Array<{ period: string; amount: number }>
+          : [];
         const daily = goalRows.find((goal) => goal.period === 'daily')?.amount;
         const weekly = goalRows.find((goal) => goal.period === 'weekly')?.amount;
-        if (daily !== undefined) remoteSettings = { ...remoteSettings, dailyGoal: Number(daily) };
-        if (weekly !== undefined) remoteSettings = { ...remoteSettings, weeklyGoal: Number(weekly) };
+        if (daily !== undefined || weekly !== undefined) {
+          const storedDaily = normalizeGoalAmount(daily, remoteSettings.dailyGoal);
+          const storedWeekly = normalizeGoalAmount(weekly, remoteSettings.weeklyGoal);
+          const weekCycleDays = inferWeekCycleDays(storedDaily, storedWeekly, remoteSettings.weekCycleDays);
+          const dailyGoal = storedDaily > 0 ? storedDaily : storedWeekly > 0 ? normalizeGoalAmount(storedWeekly / weekCycleDays) : storedDaily;
+          const weeklyGoal = normalizeGoalAmount(dailyGoal * weekCycleDays);
+          remoteSettings = { ...remoteSettings, dailyGoal, weeklyGoal, weekCycleDays };
+        }
 
         let movements = current.movements;
         if (!movementsResult.error && Array.isArray(movementsResult.data)) {
@@ -308,8 +414,10 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
           country: settings.country,
           currency: settings.currency,
           exchange_rate: settings.exchangeRate,
+          exchange_rate_manual: settings.exchangeRateManual,
           daily_goal: settings.dailyGoal,
           weekly_goal: settings.weeklyGoal,
+          week_cycle_days: settings.weekCycleDays,
           week_starts_on: settings.weekStartsOn,
           vehicle_type: settings.vehicleType,
           wear_cost_per_km: settings.wearCostPerKm,
@@ -368,7 +476,26 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   }, [data.movements, data.pendingSyncIds, data.pendingDeleteIds, online, remoteReadyId, syncPulse, user?.id, user?.isDemo, sessionStatus, isConfigured]);
 
   const updateSettings = useCallback((patch: Partial<UserSettings>) => {
-    setData((current) => ({ ...current, settings: { ...current.settings, ...patch } }));
+    setData((current) => {
+      const cycleDays = isWeekCycleDays(patch.weekCycleDays) ? patch.weekCycleDays : current.settings.weekCycleDays;
+      const settings = { ...current.settings, ...patch, weekCycleDays: cycleDays };
+      if (patch.dailyGoal !== undefined) {
+        settings.dailyGoal = normalizeGoalAmount(patch.dailyGoal, current.settings.dailyGoal);
+        settings.weeklyGoal = normalizeGoalAmount(settings.dailyGoal * cycleDays);
+      } else if (patch.weeklyGoal !== undefined) {
+        const requestedWeeklyGoal = normalizeGoalAmount(patch.weeklyGoal, current.settings.weeklyGoal);
+        settings.dailyGoal = normalizeGoalAmount(requestedWeeklyGoal / cycleDays);
+        settings.weeklyGoal = normalizeGoalAmount(settings.dailyGoal * cycleDays);
+      } else if (patch.weekCycleDays !== undefined) {
+        settings.dailyGoal = normalizeGoalAmount(current.settings.dailyGoal);
+        settings.weeklyGoal = normalizeGoalAmount(settings.dailyGoal * cycleDays);
+      }
+      if (settings.currency === 'USD') {
+        settings.exchangeRate = 1;
+        settings.exchangeRateManual = false;
+      }
+      return { ...current, settings };
+    });
   }, []);
 
   const setTheme = useCallback((theme: ThemeMode) => {
@@ -471,7 +598,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   }, [user?.country]);
 
   const visibleData = useMemo(() => user && dataOwnerId !== user.id ? emptyFinanceData(user.country, Boolean(user.isDemo)) : data, [data, dataOwnerId, user?.id, user?.country, user?.isDemo]);
-  const value = useMemo(() => ({ data: visibleData, updateSettings, setTheme, setSkin, toggleTheme, movementRegistrationPulse, addMovement, updateMovement, removeMovement, exportBackup, resetDemo }), [visibleData, updateSettings, setTheme, setSkin, toggleTheme, movementRegistrationPulse, addMovement, updateMovement, removeMovement, exportBackup, resetDemo]);
+  const value = useMemo(() => ({ data: visibleData, exchangeRates, updateSettings, setTheme, setSkin, toggleTheme, movementRegistrationPulse, addMovement, updateMovement, removeMovement, exportBackup, resetDemo }), [visibleData, exchangeRates, updateSettings, setTheme, setSkin, toggleTheme, movementRegistrationPulse, addMovement, updateMovement, removeMovement, exportBackup, resetDemo]);
   return <FinanceContext.Provider value={value}>{children}</FinanceContext.Provider>;
 }
 

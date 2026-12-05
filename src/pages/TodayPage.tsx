@@ -74,7 +74,7 @@ function companyBadge(platform: Platform) {
 
 export default function TodayPage() {
   const { user } = useAuth();
-  const { data, addMovement, updateMovement, removeMovement } = useFinance();
+  const { data, exchangeRates, addMovement, updateMovement, removeMovement } = useFinance();
   const { hasBackDismissals } = useBackNavigation();
   const location = useLocation();
   const navigate = useNavigate();
@@ -129,6 +129,8 @@ export default function TodayPage() {
       ? `¡Meta alcanzada! Llevas ${formatMoney(dailySummary.net, data.settings.currency)} de ${formatMoney(dailyGoal, data.settings.currency)}${dailySummary.net > dailyGoal ? ` · ${formatMoney(dailySummary.net - dailyGoal, data.settings.currency)} por encima` : ''} · ${goalSource}.`
       : `Llevas ${formatMoney(dailySummary.net, data.settings.currency)} de ${formatMoney(dailyGoal, data.settings.currency)} · te faltan ${formatMoney(dailyGoal - dailySummary.net, data.settings.currency)} · ${goalSource}.`;
   const region = COUNTRIES[data.settings.country];
+  const localExchangeRate = exchangeRates[data.settings.country]?.rate
+    || (data.settings.currency === region.currency ? data.settings.exchangeRate : region.initialRate);
 
   useEffect(() => {
     if (!data.settings.platforms.some((platform) => platform.id === entryPlatformId)) {
@@ -200,13 +202,29 @@ export default function TodayPage() {
 
   const weeklyDays = useMemo(() => {
     const weekStartDate = startOfWeek(today, weekStartsOn);
+    const configuredGoal = selectedPlatform && typeof selectedPlatform.dailyGoal === 'number' && Number.isFinite(selectedPlatform.dailyGoal)
+      ? selectedPlatform.dailyGoal
+      : data.settings.dailyGoal;
+    const dailyGoal = Number(configuredGoal);
+    const hasDailyGoal = Number.isFinite(dailyGoal) && dailyGoal > 0;
     return Array.from({ length: 7 }, (_, index) => {
       const date = new Date(weekStartDate);
       date.setDate(weekStartDate.getDate() + index);
       const rows = data.movements.filter((movement) => isSameDay(movement.createdAt, date)
         && (!selectedPlatform || movement.platformId === selectedPlatform.id));
       const summary = sumMovements(rows, data.settings);
-      return { date, label: WEEKDAY_LABELS[date.getDay()], net: summary.net, records: rows.length, isToday: isSameDay(date, today) };
+      const progressPercent = hasDailyGoal ? Math.max(0, (summary.net / dailyGoal) * 100) : 0;
+      return {
+        date,
+        label: WEEKDAY_LABELS[date.getDay()],
+        net: summary.net,
+        records: rows.length,
+        isToday: isSameDay(date, today),
+        dailyGoal,
+        hasDailyGoal,
+        progressPercent,
+        progressWidth: Math.min(100, progressPercent),
+      };
     });
   }, [data.movements, data.settings, selectedPlatform, today, weekStartsOn]);
   const weeklyMax = Math.max(1, ...weeklyDays.map((day) => Math.abs(day.net)));
@@ -227,7 +245,6 @@ export default function TodayPage() {
 
   const startCardDrag = (cardId: TodayCardId, event: ReactPointerEvent<HTMLButtonElement>) => {
     if (event.button !== 0) return;
-    event.preventDefault();
     event.currentTarget.setPointerCapture?.(event.pointerId);
     cardDrag.current = {
       cardId,
@@ -318,6 +335,7 @@ export default function TodayPage() {
           <div>
             <span className="card-eyebrow light-eyebrow"><span className="card-eyebrow-dot" style={{ backgroundColor: activeColor }} /> GANANCIA LIBRE DE HOY <span className="today-summary-scope">{selectedPlatform?.name || 'TODAS'}</span></span>
             <div className="net-amount">{formatMoney(dailySummary.net, data.settings.currency)}</div>
+            {data.settings.currency === 'USD' && <span className="net-usd-reference">Equivalente local: {formatMoney(dailySummary.net * localExchangeRate, region.currency)} <span>· 1 USD = {formatMoney(localExchangeRate, region.currency)}</span></span>}
             <span className="net-card-note">{region.flag} {data.settings.currency} <span>·</span> ingresos + propinas − gastos − comisiones{data.settings.wearCostPerKm > 0 ? ' − desgaste' : ''}</span>
           </div>
           <div className="today-company-summary-badge" aria-label={selectedPlatform ? `Color de ${selectedPlatform.name}` : 'Resumen consolidado'} style={{ backgroundColor: selectedPlatform ? `${activeColor}28` : 'rgba(117,104,220,.23)', color: selectedPlatform ? activeColor : '#c9c2ff', borderColor: `${activeColor}58` }}>
@@ -355,22 +373,29 @@ export default function TodayPage() {
       </div>
       <div className="today-all-net"><TrendingUp size={16} /><span>Ganancia libre general</span><strong>{formatMoney(overallSummary.net, data.settings.currency)}</strong></div>
     </section>,
-    weekly: <section className="panel today-weekly-panel" style={activeAccentStyle} aria-label={`Rendimiento semanal desde ${WEEKDAY_LABELS[weekStartsOn]} a ${WEEKDAY_LABELS[(weekStartsOn + 6) % 7]}`}>
+    weekly: <section className="panel today-weekly-panel" style={activeAccentStyle} aria-label={`Rendimiento de la semana calendario desde ${WEEKDAY_LABELS[weekStartsOn]} a ${WEEKDAY_LABELS[(weekStartsOn + 6) % 7]}; ciclo de meta de ${data.settings.weekCycleDays} días`}>
       <div className="panel-heading">
-        <div><span className="panel-kicker"><CalendarDays size={13} />RENDIMIENTO SEMANAL · {WEEKDAY_LABELS[weekStartsOn].toUpperCase()} A {WEEKDAY_LABELS[(weekStartsOn + 6) % 7].toUpperCase()}</span><h2>Tu semana, de un vistazo</h2><p>{weeklyRange} · {selectedPlatform?.name || 'todas las empresas'}</p></div>
+        <div><span className="panel-kicker"><CalendarDays size={13} />RENDIMIENTO SEMANAL · {WEEKDAY_LABELS[weekStartsOn].toUpperCase()} A {WEEKDAY_LABELS[(weekStartsOn + 6) % 7].toUpperCase()}</span><h2>Tu semana, de un vistazo</h2><p>{weeklyRange} · {selectedPlatform?.name || 'todas las empresas'} · ciclo de meta: {data.settings.weekCycleDays} días</p></div>
         <div className="today-weekly-scope"><span style={{ backgroundColor: activeColor }} />{selectedPlatform?.name || 'TODAS'}</div>
       </div>
-      <div className="today-weekly-chart" role="list" aria-label="Ganancia libre diaria esta semana">
+      <div className="today-weekly-chart" role="list" aria-label="Ganancia libre y avance diario hacia la meta de esta semana">
         {weeklyDays.map((day) => {
           const height = day.net !== 0 ? Math.max(8, (Math.abs(day.net) / weeklyMax) * 100) : 3;
-          return <div className={`today-weekly-day${day.isToday ? ' is-today' : ''}${day.net < 0 ? ' is-negative' : ''}`} role="listitem" key={day.label} title={`${day.label} ${day.date.getDate()} · ${formatMoney(day.net, data.settings.currency)} · ${day.records} movimientos`}>
+          const progressLabel = day.hasDailyGoal ? `${Math.round(day.progressPercent)}%` : 'Sin meta';
+          const goalLabel = day.hasDailyGoal ? formatMoney(day.dailyGoal, data.settings.currency, { compact: true }) : '—';
+          const accessibleLabel = `${day.label} ${day.date.getDate()} · neto ${formatMoney(day.net, data.settings.currency)} · ${day.hasDailyGoal ? `meta diaria ${formatMoney(day.dailyGoal, data.settings.currency)}, progreso ${progressLabel}` : 'meta diaria sin configurar'} · ${day.records} movimientos`;
+          return <div className={`today-weekly-day${day.isToday ? ' is-today' : ''}${day.net < 0 ? ' is-negative' : ''}`} role="listitem" key={day.label} title={accessibleLabel}>
             <span className="today-weekly-value">{day.net !== 0 ? formatMoney(day.net, data.settings.currency, { compact: true }) : '—'}</span>
-            <div className="today-weekly-rail"><span style={{ height: `${height}%`, backgroundColor: day.net < 0 ? '#d7726b' : activeColor }} /></div>
-            <strong>{day.label}</strong><small>{day.date.getDate()}</small>
+            <div className="today-weekly-rail" aria-hidden="true"><span style={{ height: `${height}%`, backgroundColor: day.net < 0 ? '#d7726b' : activeColor }} /></div>
+            <strong>{day.label}</strong>
+            <span className="today-weekly-progress-label">{progressLabel}</span>
+            <div className="today-weekly-progress-track" role="progressbar" aria-label={`Progreso del ${day.label} hacia la meta diaria`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={day.hasDailyGoal ? Math.round(day.progressWidth) : 0} aria-valuetext={day.hasDailyGoal ? `${progressLabel} de ${formatMoney(day.dailyGoal, data.settings.currency)}` : 'Sin meta diaria configurada'}><span style={{ width: `${day.progressWidth}%`, backgroundColor: activeColor }} /></div>
+            <small className="today-weekly-goal-amount" aria-label={day.hasDailyGoal ? `Meta diaria ${formatMoney(day.dailyGoal, data.settings.currency)}` : 'Sin meta diaria'}>{goalLabel}</small>
+            <small className="today-weekly-date">{day.date.getDate()}</small>
           </div>;
         })}
       </div>
-      <div className="today-weekly-foot"><span><span style={{ backgroundColor: activeColor }} /> Ganancia libre por día</span><span>La gráfica sigue la empresa seleccionada.</span></div>
+      <div className="today-weekly-foot"><span><span style={{ backgroundColor: activeColor }} /> Neto y progreso diario hacia la meta de cada día</span><span>7 días calendario · ciclo de meta de {data.settings.weekCycleDays} días.</span></div>
     </section>,
   };
 
@@ -381,16 +406,7 @@ export default function TodayPage() {
         <h1>{greeting()}, <span>{user?.name?.split(' ')[0] || 'qué bueno verte'}</span></h1>
         <p>{visibleMovements.length ? `${visibleMovements.length} movimientos${selectedPlatform ? ` en ${selectedPlatform.name}` : ' en tu jornada'}.` : selectedPlatform ? `Tu jornada en ${selectedPlatform.name} está lista para comenzar.` : 'Tu jornada está lista para comenzar.'}</p>
       </div>
-    </div>
-
-    <div className="today-layout-tools">
-      <div>
-        <strong>Personaliza tu vista de Hoy</strong>
-        <span id="today-order-instructions">Arrastra cada agarradera para cambiar el orden. También puedes usar las flechas del teclado.</span>
-      </div>
-      <button className="today-order-reset" type="button" onClick={resetCardOrder} disabled={cardOrder.every((cardId, index) => cardId === DEFAULT_TODAY_CARD_ORDER[index])}>
-        <RotateCcw size={15} /> Restaurar orden
-      </button>
+      {cardOrder.some((cardId, index) => cardId !== DEFAULT_TODAY_CARD_ORDER[index]) && <button className="today-order-reset" type="button" onClick={resetCardOrder} aria-label="Restaurar el orden original de los bloques" title="Restaurar orden"><RotateCcw size={15} /></button>}
     </div>
     <div className="today-dashboard-cards" role="list" aria-label="Ventanas principales de Hoy">
       {cardOrder.map((cardId) => <div
@@ -404,8 +420,8 @@ export default function TodayPage() {
             className="today-card-grip"
             type="button"
             aria-label={`Reordenar ${TODAY_CARD_LABELS[cardId]}. Mantén pulsado y arrastra; usa las flechas arriba y abajo.`}
-            aria-describedby="today-order-instructions"
-            title={`Arrastra para mover ${TODAY_CARD_LABELS[cardId]}`}
+            aria-keyshortcuts="ArrowUp ArrowDown"
+            title={`Mantén pulsado y arrastra para mover ${TODAY_CARD_LABELS[cardId]}`}
             onPointerDown={(event) => startCardDrag(cardId, event)}
             onPointerMove={moveCardDrag}
             onPointerUp={endCardDrag}
@@ -415,7 +431,7 @@ export default function TodayPage() {
               if (event.key === 'ArrowUp') { event.preventDefault(); moveCardByKeyboard(cardId, -1); }
               if (event.key === 'ArrowDown') { event.preventDefault(); moveCardByKeyboard(cardId, 1); }
             }}
-          ><GripVertical size={15} /><span>Arrastra para mover</span></button>
+          ><GripVertical size={15} /></button>
         </div>
         {dashboardCards[cardId]}
       </div>)}

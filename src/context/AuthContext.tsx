@@ -1,7 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import type { AppUser, CountryCode, CurrencyCode } from '../types';
-import { COUNTRIES } from '../data/defaults';
 import { getDeviceId } from '../lib/deviceId';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 
@@ -75,8 +74,8 @@ function userFromSupabase(raw: { id: string; email?: string; phone?: string; use
   const metadata = raw.user_metadata || {};
   const countryCandidate = metadata.country;
   const country = isCountryCode(countryCandidate) ? countryCandidate : 'VE';
-  const currencyCandidate = String(metadata.currency || COUNTRIES[country].currency) as CurrencyCode;
-  const currency = (['VES', 'COP', 'PEN', 'USD'] as string[]).includes(currencyCandidate) ? currencyCandidate : COUNTRIES[country].currency;
+  const currencyCandidate = String(metadata.currency || 'USD') as CurrencyCode;
+  const currency = (['VES', 'COP', 'PEN', 'USD'] as string[]).includes(currencyCandidate) ? currencyCandidate : 'USD';
   const displayName = String(metadata.full_name || metadata.name || raw.email?.split('@')[0] || raw.phone || 'Mi cuenta');
   return {
     id: raw.id,
@@ -251,7 +250,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           const hasSavedCurrency = ['VES', 'COP', 'PEN', 'USD'].includes(metadataCurrency);
           normalizedUser.currency = session.user.user_metadata?.country === pendingCountry && hasSavedCurrency
             ? metadataCurrency as CurrencyCode
-            : COUNTRIES[pendingCountry].currency;
+            : 'USD';
           shouldUpdateOAuthMetadata = session.user.user_metadata?.country !== pendingCountry
             || session.user.user_metadata?.currency !== normalizedUser.currency;
         } else sessionStorage.removeItem(GOOGLE_COUNTRY_KEY);
@@ -413,7 +412,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       name: isSameUser ? previous.name : normalized.split('@')[0],
       email: normalized,
       country: isSameUser ? previous.country : 'VE',
-      currency: isSameUser ? previous.currency : 'VES',
+      currency: isSameUser ? previous.currency : 'USD',
       isDemo: true,
     };
     writeLocalUser(localUser);
@@ -455,7 +454,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         email: normalized,
         password,
         options: {
-          data: { full_name: name, country, referral_code: referralCode?.trim().toUpperCase().slice(0, 17) || null },
+          data: { full_name: name, country, currency: 'USD', referral_code: referralCode?.trim().toUpperCase().slice(0, 17) || null },
           emailRedirectTo: `${window.location.origin}/bienvenida`,
           ...(captchaToken ? { captchaToken } : {}),
         },
@@ -471,7 +470,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       name: name.trim(),
       email: normalized,
       country,
-      currency: COUNTRIES[country].currency,
+      currency: 'USD',
       isDemo: true,
     };
     writeLocalUser(localUser);
@@ -482,7 +481,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const enterDemo = () => {
     const demoUser: AppUser = {
-      id: 'demo-nexochek', name: 'Andrea', email: 'andrea@nexochek.app', country: 'VE', currency: 'VES', isDemo: true,
+      id: 'demo-nexochek', name: 'Andrea', email: 'andrea@nexochek.app', country: 'VE', currency: 'USD', isDemo: true,
     };
     writeLocalUser(demoUser);
     setUser(demoUser);

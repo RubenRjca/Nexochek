@@ -1,9 +1,9 @@
 import type { AppUser, CountryCode, FinanceData, Movement, PaymentMethod, Platform, UserSettings } from '../types';
 
 export const COUNTRIES: Record<CountryCode, { label: string; flag: string; currency: Exclude<UserSettings['currency'], 'USD'>; currencyName: string; initialRate: number }> = {
-  VE: { label: 'Venezuela', flag: '🇻🇪', currency: 'VES', currencyName: 'Bolívar', initialRate: 44.5 },
-  CO: { label: 'Colombia', flag: '🇨🇴', currency: 'COP', currencyName: 'Peso colombiano', initialRate: 4050 },
-  PE: { label: 'Perú', flag: '🇵🇪', currency: 'PEN', currencyName: 'Sol', initialRate: 3.72 },
+  VE: { label: 'Venezuela', flag: '🇻🇪', currency: 'VES', currencyName: 'Bolívar', initialRate: 935.4819 },
+  CO: { label: 'Colombia', flag: '🇨🇴', currency: 'COP', currencyName: 'Peso colombiano', initialRate: 3523.12 },
+  PE: { label: 'Perú', flag: '🇵🇪', currency: 'PEN', currencyName: 'Sol', initialRate: 3.474 },
 };
 
 const platform = (id: string, name: string, color: string, badge: string, favorite = false, commission = 0): Platform => ({
@@ -88,10 +88,12 @@ export const DEFAULT_PLATFORMS: UserSettings['platforms'] = platformsForCountry(
 
 export const DEFAULT_SETTINGS: UserSettings = {
   country: 'VE',
-  currency: COUNTRIES.VE.currency,
-  exchangeRate: COUNTRIES.VE.initialRate,
+  currency: 'USD',
+  exchangeRate: 1,
+  exchangeRateManual: false,
   dailyGoal: 180,
-  weeklyGoal: 900,
+  weeklyGoal: 1_260,
+  weekCycleDays: 7,
   weekStartsOn: 1,
   vehicleType: 'Moto',
   wearCostPerKm: 0,
@@ -116,8 +118,8 @@ export function emptyFinanceData(country: CountryCode = 'VE', withSamples = fals
   const settings = {
     ...DEFAULT_SETTINGS,
     country,
-    currency: COUNTRIES[country].currency,
-    exchangeRate: COUNTRIES[country].initialRate,
+    currency: 'USD' as const,
+    exchangeRate: 1,
     platforms: platformsForCountry(country),
   };
   return {
@@ -138,8 +140,10 @@ function isoAtToday(hoursAgo: number, minutes = 0) {
 }
 
 export function makeSampleMovements(country: CountryCode = 'VE'): Movement[] {
-  const currency = COUNTRIES[country].currency;
-  const exchangeRate = COUNTRIES[country].initialRate;
+  // The starter workspace is denominated in USD, even when sample channels
+  // come from a country-specific catalog.
+  const currency = 'USD' as const;
+  const exchangeRate = 1;
   const sampleRails: Record<CountryCode, { rides: string; delivery: string; primaryPayment: PaymentMethod; secondaryPayment: PaymentMethod }> = {
     VE: { rides: 'yummy-rides', delivery: 'yummy-delivery', primaryPayment: 'mobile_payment', secondaryPayment: 'zinli' },
     CO: { rides: 'didi-moto', delivery: 'rappi', primaryPayment: 'nequi', secondaryPayment: 'daviplata' },
@@ -171,8 +175,8 @@ export function userCountryDefaults(user: AppUser): UserSettings {
   return {
     ...DEFAULT_SETTINGS,
     country,
-    currency: COUNTRIES[country].currency,
-    exchangeRate: COUNTRIES[country].initialRate,
+    currency: user.currency || 'USD',
+    exchangeRate: user.currency && user.currency !== 'USD' ? COUNTRIES[country].initialRate : 1,
     platforms: platformsForCountry(country),
   };
 }

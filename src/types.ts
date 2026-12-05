@@ -38,8 +38,10 @@ export interface UserSettings {
   country: CountryCode;
   currency: CurrencyCode;
   exchangeRate: number;
+  exchangeRateManual: boolean;
   dailyGoal: number;
   weeklyGoal: number;
+  weekCycleDays: number;
   weekStartsOn: 0 | 1;
   vehicleType: string;
   wearCostPerKm: number;
