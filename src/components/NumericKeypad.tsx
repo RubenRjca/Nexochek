@@ -1,6 +1,6 @@
 import { useEffect, useRef, type PointerEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronDown, Delete } from 'lucide-react';
+import { ChevronDown, Delete, Mic } from 'lucide-react';
 import type { CSSProperties } from 'react';
 import { useBackDismissal } from '../context/BackButtonContext';
 
@@ -69,6 +69,10 @@ export function NumericKeypad({
   onChange,
   onEnter,
   onClose,
+  onVoice,
+  voiceAvailable = true,
+  voiceListening = false,
+  voiceSummary = '',
   companyName,
   companyBadge,
   companyLogo,
@@ -81,6 +85,10 @@ export function NumericKeypad({
   onChange: (value: string) => void;
   onEnter: () => void;
   onClose: () => void;
+  onVoice?: () => void;
+  voiceAvailable?: boolean;
+  voiceListening?: boolean;
+  voiceSummary?: string;
   companyName: string;
   companyBadge: string;
   companyLogo?: string;
@@ -136,6 +144,10 @@ export function NumericKeypad({
         <span className="numeric-keypad-current-label">MONTO ACTUAL</span>
         <span className="numeric-keypad-current-value"><small>{currency}</small><strong>{displayedAmount}</strong></span>
       </div>
+      {voiceSummary && <div className="numeric-keypad-voice-summary" role="status" aria-live="polite">
+        <span>DICTADO · REVISAR ANTES DE GUARDAR</span>
+        <strong>{voiceSummary}</strong>
+      </div>}
       <div className="numeric-keypad-grid" role="group" aria-label="Dígitos del monto">
         {['1', '2', '3', '4', '5', '6', '7', '8', '9', 'C', '0', '.'].map((key) => <button
           className={`numeric-keypad-key${key === 'C' ? ' keypad-clear-key' : ''}`}
@@ -146,11 +158,22 @@ export function NumericKeypad({
           onClick={() => onChange(key === 'C' ? '' : nextAmount(value, key))}
         >{key === 'C' ? 'C' : key}</button>)}
       </div>
-      <button className="numeric-keypad-enter" type="button" onClick={onEnter} aria-label={`Guardar movimiento para ${companyName}`} title={`Guardar en ${companyName}`}>
-        <span className="numeric-keypad-enter-arrow" aria-hidden="true">↵</span>
-        <span className="numeric-keypad-enter-mark" aria-hidden="true">{companyLogo ? <img src={companyLogo} alt="" draggable={false} /> : companyBadge || 'N'}</span>
-        <strong>{companyName}</strong>
-      </button>
+      <div className="numeric-keypad-actions">
+        <button className="numeric-keypad-enter" type="button" onClick={onEnter} aria-label={`Guardar movimiento para ${companyName}`} title={`Guardar en ${companyName}`}>
+          <span className="numeric-keypad-enter-arrow" aria-hidden="true">↵</span>
+          <span className="numeric-keypad-enter-mark" aria-hidden="true">{companyLogo ? <img src={companyLogo} alt="" draggable={false} /> : companyBadge || 'N'}</span>
+          <strong>{companyName}</strong>
+        </button>
+        {onVoice && <button
+          className={`numeric-keypad-voice${voiceListening ? ' is-listening' : ''}`}
+          type="button"
+          onClick={onVoice}
+          disabled={!voiceAvailable}
+          aria-label={!voiceAvailable ? 'Dictado por voz no disponible en este navegador' : voiceListening ? 'Detener dictado por voz' : 'Dictar movimiento por voz'}
+          aria-pressed={voiceListening}
+          title={!voiceAvailable ? 'Dictado por voz no disponible en este navegador' : voiceListening ? 'Detener dictado' : 'Dictar movimiento por voz'}
+        ><Mic size={22} aria-hidden="true" /></button>}
+      </div>
     </section>
   </>;
 

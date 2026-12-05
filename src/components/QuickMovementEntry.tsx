@@ -3,7 +3,7 @@ import { ArrowDownLeft, ArrowUpRight, Bike, Check, ChevronDown, CircleHelp, Cloc
 import { useMobileKeypad } from '../hooks/useMobileKeypad';
 import { formatMoney } from '../lib/format';
 import { parseQuickVoiceEntry } from '../lib/quickEntryVoice';
-import { paymentOptions } from '../lib/paymentMethods';
+import { paymentMethodLabel, paymentOptions } from '../lib/paymentMethods';
 import type { Movement, PaymentMethod, UserSettings } from '../types';
 import type { FinanceSyncStatus } from '../context/FinanceContext';
 import type { MovementDraft } from './MovementForm';
@@ -80,6 +80,7 @@ export function QuickMovementEntry({
   const [encomienda, setEncomienda] = useState(false);
   const [error, setError] = useState('');
   const [feedback, setFeedback] = useState('');
+  const [voicePreview, setVoicePreview] = useState('');
   const [voiceListening, setVoiceListening] = useState(false);
   const activePlatform = settings.platforms.find((platform) => platform.id === platformId) || settings.platforms[0];
   const activePlatformId = activePlatform?.id || 'particular';
@@ -142,6 +143,7 @@ export function QuickMovementEntry({
   const clearMessages = () => {
     setError('');
     setFeedback('');
+    setVoicePreview('');
   };
   const changeAmount = (value: string) => {
     setAmount(value);
@@ -174,24 +176,56 @@ export function QuickMovementEntry({
     recognition.maxAlternatives = 1;
     recognition.onresult = (event) => {
       const transcript = event.results[0]?.[0]?.transcript?.trim() || '';
-      const parsed = parseQuickVoiceEntry(transcript, settings, activePlatformId);
+      const parsed = parseQuickVoiceEntry(transcript, settings, activePlatformId, type);
       if (!parsed) {
-        setError('No reconocí el monto. Prueba con una frase como «15 Uber» o «8 gasolina».');
+        setError('No reconocí un dato para registrar. Prueba con «servicio de Uber de 12», «gasolina 8» o «12 más 5 en Rappi».');
         setFeedback('');
+        setVoicePreview('');
         return;
       }
       setType(parsed.type);
-      setAmount(String(parsed.amount).replace('.', ','));
-      setCategory(parsed.category || expenseCategories[0]);
+      if (parsed.amount !== undefined) setAmount(String(parsed.amount).replace('.', ','));
+      if (parsed.type === 'expense') setCategory(parsed.category || expenseCategories[0]);
       setNote(parsed.note || '');
-      setKeypadOpen(false);
+      if (parsed.tip !== undefined) {
+        setTip(String(parsed.tip).replace('.', ','));
+        setTipVisible(true);
+      }
+      if (parsed.km !== undefined) setKm(String(parsed.km).replace('.', ','));
+      if (parsed.encomienda) setEncomienda(true);
+      if (parsed.paymentMethod) setPaymentMethod(parsed.paymentMethod);
       if (parsed.platformId) onPlatformChange(parsed.platformId);
       setError('');
-      setFeedback(`Dictado: «${transcript}». Revisa los datos y toca Guardar.`);
+      const matchedPlatform = settings.platforms.find((platform) => platform.id === parsed.platformId);
+      const detectedDetails = [
+        parsed.amount !== undefined ? `${parsed.type === 'income' ? 'Ingreso' : 'Gasto'} ${readableAmount(parsed.amount, settings.currency)}` : '',
+        matchedPlatform ? `Registrar en ${matchedPlatform.name}` : '',
+        parsed.category && parsed.type === 'expense' ? parsed.category : '',
+        parsed.tip !== undefined ? `propina ${readableAmount(parsed.tip, settings.currency)}` : '',
+        parsed.km !== undefined ? `${parsed.km} km` : '',
+        parsed.encomienda ? 'Encomienda' : '',
+        parsed.paymentMethod ? paymentChipLabel(paymentMethodLabel(parsed.paymentMethod, settings.country), parsed.paymentMethod) : '',
+        parsed.note ? 'nota prellenada' : '',
+      ].filter(Boolean).join(' · ');
+      const calculationCopy = parsed.calculation && parsed.amount !== undefined
+        ? `Cálculo: ${parsed.calculation} = ${readableAmount(parsed.amount, settings.currency)}. `
+        : '';
+      const amountMissing = parsed.amount === undefined && !amount.trim();
+      const nextStep = amountMissing
+        ? 'Completa el monto y toca Guardar para confirmar.'
+        : 'Revisa los datos y toca Guardar para confirmar.';
+      const keypadPreview = [
+        parsed.calculation && parsed.amount !== undefined ? `${parsed.calculation} = ${readableAmount(parsed.amount, settings.currency)}` : '',
+        detectedDetails,
+        amountMissing ? 'Monto pendiente' : 'Toca Enter para confirmar',
+      ].filter(Boolean).join(' · ');
+      setVoicePreview(keypadPreview);
+      setFeedback(`Dictado: «${transcript}». ${calculationCopy}${detectedDetails ? `${detectedDetails}. ` : ''}${nextStep}`);
     };
     recognition.onerror = () => {
       setError('No se pudo completar el dictado. Puedes escribir el movimiento manualmente.');
       setFeedback('');
+      setVoicePreview('');
       setVoiceListening(false);
     };
     recognition.onend = () => {
@@ -202,6 +236,7 @@ export function QuickMovementEntry({
     setVoiceListening(true);
     setError('');
     setFeedback('');
+    setVoicePreview('');
     try {
       recognition.start();
     } catch {
@@ -254,6 +289,7 @@ export function QuickMovementEntry({
     setNote('');
     setEncomienda(false);
     setError('');
+    setVoicePreview('');
     setFeedback(`${type === 'income' ? 'Ingreso' : 'Gasto'} guardado en ${activePlatform?.name || 'Nexochek'}.`);
   };
 
@@ -293,7 +329,7 @@ export function QuickMovementEntry({
         <label className="quick-entry-amount-field">
           <span className="quick-entry-field-label quick-entry-amount-label">
             <span>MONTO · {settings.currency}</span>
-            <button className={`quick-entry-voice-button${voiceListening ? ' is-listening' : ''}`} type="button" onClick={startVoiceEntry} disabled={!SpeechRecognition} aria-pressed={voiceListening} title={SpeechRecognition ? 'Dictar un movimiento como «15 Uber» o «8 gasolina»' : 'El dictado por voz no está disponible en este navegador'}>
+            <button className={`quick-entry-voice-button${voiceListening ? ' is-listening' : ''}`} type="button" onClick={startVoiceEntry} disabled={!SpeechRecognition} aria-pressed={voiceListening} title={SpeechRecognition ? 'Dicta empresa, monto, gasto o cálculo; por ejemplo «servicio de Uber de 12» o «12 más 5 en Rappi»' : 'El dictado por voz no está disponible en este navegador'}>
               <Mic size={14} /><span>{voiceListening ? 'Escuchando…' : 'Dictar'}</span>
             </button>
           </span>
@@ -336,6 +372,10 @@ export function QuickMovementEntry({
         onChange={changeAmount}
         onEnter={() => formRef.current?.requestSubmit()}
         onClose={closeKeypad}
+        onVoice={startVoiceEntry}
+        voiceAvailable={Boolean(SpeechRecognition)}
+        voiceListening={voiceListening}
+        voiceSummary={voicePreview}
         companyName={activePlatform?.name || 'Empresa'}
         companyBadge={activePlatform?.badge || 'N'}
         companyLogo={activePlatform?.logoData}
