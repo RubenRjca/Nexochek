@@ -159,7 +159,7 @@ export function AppShell() {
     setAccountOpen(false);
     setQuickMode('closed');
     await signOut();
-    navigate('/', { replace: true });
+    navigate('/login?next=%2Fapp', { replace: true });
   };
 
   return (
