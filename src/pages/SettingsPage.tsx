@@ -9,6 +9,7 @@ import { Modal } from '../components/Modal';
 import { COUNTRIES, REFERRAL_BONUS_DAYS, platformsForCountry } from '../data/defaults';
 import { convertCurrencyAmount, formatMoney, formatShortDate, getReferenceRate } from '../lib/format';
 import { CONFIRMATION_SOUND_OPTIONS, playConfirmationSound } from '../lib/confirmationSound';
+import { createReferralShareUrl } from '../lib/shareLinks';
 import { supabase } from '../lib/supabase';
 import type { CountryCode, CurrencyCode, Platform, ThemeSkin } from '../types';
 
@@ -228,7 +229,7 @@ export default function SettingsPage() {
 
   const copyReferral = async () => {
     if (!referralCode) return;
-    const invitation = `${window.location.origin}/registro?ref=${encodeURIComponent(referralCode)}`;
+    const invitation = createReferralShareUrl(referralCode);
     try { await navigator.clipboard.writeText(invitation); setCopied(true); window.setTimeout(() => setCopied(false), 1800); }
     catch { window.prompt('Copia tu enlace de invitación', invitation); }
   };

@@ -12,9 +12,8 @@ import { useAuth } from '../context/AuthContext';
 import { useFinance } from '../context/FinanceContext';
 import { useBackDismissal, useBackNavigation } from '../context/BackButtonContext';
 import { COUNTRIES } from '../data/defaults';
+import { createReferralShareUrl } from '../lib/shareLinks';
 import { supabase } from '../lib/supabase';
-
-const APP_SHARE_ORIGIN = 'https://nexochek.vercel.app';
 
 async function copyTextToClipboard(value: string) {
   try {
@@ -121,9 +120,7 @@ export function AppShell() {
   };
 
   const shareApp = async () => {
-    const invitation = new URL('/registro', APP_SHARE_ORIGIN);
-    if (referralCode) invitation.searchParams.set('ref', referralCode);
-    const url = invitation.toString();
+    const url = createReferralShareUrl(referralCode);
     setMenuOpen(false);
 
     if (typeof navigator.share !== 'function') {
