@@ -17,6 +17,7 @@ import { FinanceProvider } from './context/FinanceContext';
 import { Brand } from './components/Brand';
 import { ContentProtection } from './components/ContentProtection';
 import { TrialAccessGate } from './components/TrialAccessGate';
+import { usePwa } from './context/PwaContext';
 import WelcomePage from './pages/WelcomePage';
 import ActivatePassPage from './pages/ActivatePassPage';
 
@@ -34,6 +35,31 @@ function DeviceTrialConsentGate({ onAccept }: { onAccept: () => void }) {
       <div className="device-trial-consent-links"><Link className="device-trial-consent-privacy" to="/terminos" replace><ShieldCheck size={14} /> Términos</Link><Link className="device-trial-consent-privacy" to="/privacidad" replace><ShieldCheck size={14} /> Privacidad</Link></div>
     </section>
   </main>;
+}
+
+function StandalonePublicEntry({ mode }: { mode: 'landing' | 'register' }) {
+  const { isStandalone } = usePwa();
+  const { user, loading, isConfigured, sessionStatus } = useAuth();
+  const location = useLocation();
+
+  if (!isStandalone) return mode === 'landing' ? <LandingPage /> : <AuthPage mode="register" />;
+
+  const sessionCheckPending = loading
+    || Boolean(user && isConfigured && !user.isDemo && sessionStatus !== 'active' && sessionStatus !== 'error' && sessionStatus !== 'replaced');
+  if (sessionCheckPending) {
+    return <div className="auth-loading" role="status" aria-live="polite"><Brand /><div className="loading-orbit" /><p>Validando tu acceso seguro…</p></div>;
+  }
+
+  if (user && (user.isDemo || !isConfigured || sessionStatus === 'active')) {
+    return <Navigate to="/app" replace />;
+  }
+
+  const loginParams = new URLSearchParams();
+  const referralCode = new URLSearchParams(location.search).get('ref')?.trim();
+  if (referralCode) loginParams.set('ref', referralCode);
+  if (sessionStatus === 'replaced') loginParams.set('session', 'replaced');
+  const loginSearch = loginParams.toString();
+  return <Navigate to={`/login${loginSearch ? `?${loginSearch}` : ''}`} replace />;
 }
 
 function ProtectedRoute() {
@@ -67,9 +93,9 @@ function ScrollToTop() {
 
 export default function App() {
   return <><ScrollToTop /><ContentProtection /><Routes>
-    <Route path="/" element={<LandingPage />} />
+    <Route path="/" element={<StandalonePublicEntry mode="landing" />} />
     <Route path="/login" element={<AuthPage mode="login" />} />
-    <Route path="/registro" element={<AuthPage mode="register" />} />
+    <Route path="/registro" element={<StandalonePublicEntry mode="register" />} />
     <Route path="/bienvenida" element={<WelcomePage />} />
     <Route path="/terminos" element={<LegalPage />} />
     <Route path="/privacidad" element={<LegalPage />} />

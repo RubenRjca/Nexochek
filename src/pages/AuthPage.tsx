@@ -11,12 +11,28 @@ import type { CountryCode } from '../types';
 
 const turnstileSiteKey = import.meta.env.VITE_TURNSTILE_SITE_KEY?.trim() || '';
 
+function referralFromSearch(search: string) {
+  const params = new URLSearchParams(search);
+  const directReferral = params.get('ref')?.trim();
+  if (directReferral) return directReferral.toUpperCase();
+
+  const next = params.get('next')?.trim();
+  if (!next) return '';
+  try {
+    const destination = new URL(next, window.location.origin);
+    if (destination.origin !== window.location.origin) return '';
+    return new URLSearchParams(destination.search).get('ref')?.trim().toUpperCase() || '';
+  } catch {
+    return '';
+  }
+}
+
 export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
-  const isRegister = mode === 'register';
-  const { signIn, signInWithGoogle, signUp, enterDemo, isConfigured } = useAuth();
   const { isStandalone, wasInstalled, openApp } = usePwa();
   const navigate = useNavigate();
   const location = useLocation();
+  const isRegister = mode === 'register' || (isStandalone && new URLSearchParams(location.search).get('mode') === 'register');
+  const { signIn, signInWithGoogle, signUp, enterDemo, isConfigured } = useAuth();
   useEffect(() => {
     const previousTitle = document.title;
     document.title = `${isRegister ? 'Crea tu cuenta' : 'Inicia sesión'} | Nexochek`;
@@ -33,7 +49,13 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const [registrationConsent, setRegistrationConsent] = useState(false);
   const captchaContainer = useRef<HTMLDivElement>(null);
   const captchaWidgetId = useRef<string | undefined>(undefined);
-  const [referralCode, setReferralCode] = useState(() => new URLSearchParams(location.search).get('ref')?.trim().toUpperCase() || '');
+  const [referralCode, setReferralCode] = useState(() => referralFromSearch(location.search));
+  const authSwitchBase = isStandalone || isRegister ? '/login' : '/registro';
+  const authSwitchParams = new URLSearchParams();
+  if (isStandalone && !isRegister) authSwitchParams.set('mode', 'register');
+  if (referralCode) authSwitchParams.set('ref', referralCode);
+  const authSwitchQuery = authSwitchParams.toString();
+  const authSwitchPath = `${authSwitchBase}${authSwitchQuery ? `?${authSwitchQuery}` : ''}`;
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -182,7 +204,7 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
           {error && <div className="auth-feedback error-feedback" role="alert">{error}</div>}{message && <div className="auth-feedback success-feedback" role="status">{message}</div>}
           <button className="button button-primary auth-submit" type="submit" disabled={busy}>{busy ? 'Un momento…' : isRegister ? 'Crear mi cuenta' : 'Entrar a mi espacio'}{!busy && <ArrowRight size={16} />}</button>
         </form>
-        <div className="auth-switch">{isRegister ? '¿Ya tienes cuenta?' : '¿Primera vez aquí?'} <Link to={isRegister ? '/login' : '/registro'}>{isRegister ? 'Inicia sesión' : 'Crea tu cuenta'}</Link></div>
+        <div className="auth-switch">{isRegister ? '¿Ya tienes cuenta?' : '¿Primera vez aquí?'} <Link to={authSwitchPath}>{isRegister ? 'Inicia sesión' : 'Crea tu cuenta'}</Link></div>
         <div className="auth-divider"><span />también puedes<span /></div>
         <button className="button button-google" type="button" onClick={() => { void continueWithGoogle(); }} disabled={busy}>
           <svg aria-hidden="true" viewBox="0 0 48 48" width="18" height="18"><path fill="#4285F4" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.7h11c-.5 2.5-1.9 4.6-4.1 6v5h6.6c3.9-3.6 6.1-8.8 6.1-14.6z"/><path fill="#34A853" d="M24 44c5.5 0 10.1-1.8 13.5-4.9l-6.6-5c-1.8 1.2-4.1 1.9-6.9 1.9-5.3 0-9.8-3.6-11.4-8.4H5.8v5.2C9.2 39.4 16 44 24 44z"/><path fill="#FBBC05" d="M12.6 27.6a12 12 0 0 1 0-7.2v-5.2H5.8a20 20 0 0 0 0 17.6z"/><path fill="#EA4335" d="M24 11.8c3 0 5.7 1 7.8 3.1l5.8-5.8C34.1 5.7 29.5 4 24 4 16 4 9.2 8.6 5.8 15.2l6.8 5.2c1.6-4.8 6.1-8.6 11.4-8.6z"/></svg>
