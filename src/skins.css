@@ -218,22 +218,12 @@
 .settings-preference-copy { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 4px; }
 .settings-preference-copy strong { color: var(--text); font-size: 11px; }
 .settings-preference-copy small { color: var(--muted); font-size: 9px; line-height: 1.5; }
-.confirmation-sound-trigger { display: inline-flex; max-width: min(190px, 34vw); min-height: 35px; flex: 0 0 auto; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; overflow: hidden; color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--line)); border-radius: 8px; background: var(--surface-soft); font-size: 9px; font-weight: 720; cursor: pointer; }
-.confirmation-sound-trigger span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.confirmation-sound-trigger svg { flex: 0 0 auto; }
-.confirmation-sound-trigger:hover { border-color: color-mix(in srgb, var(--accent) 54%, var(--line)); background: var(--accent-weak); }
-.confirmation-sound-trigger:focus-visible, .confirmation-sound-option:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 38%, transparent); outline-offset: 2px; }
-.confirmation-sound-modal { display: flex; flex-direction: column; gap: 10px; }
-.confirmation-sound-intro { margin: 0 0 2px; color: var(--muted-strong); font-size: 11px; line-height: 1.6; }
-.confirmation-sound-options { display: flex; max-height: min(66vh, 450px); flex-direction: column; gap: 7px; overflow-y: auto; overscroll-behavior: contain; padding: 2px; }
-.confirmation-sound-option { display: flex; min-width: 0; align-items: center; gap: 10px; padding: 10px 11px; color: var(--text); border: 1px solid var(--line); border-radius: 10px; background: var(--surface-soft); text-align: left; cursor: pointer; transition: border-color .15s ease, background .15s ease, transform .15s ease; }
-.confirmation-sound-option:hover { transform: translateY(-1px); border-color: color-mix(in srgb, var(--accent) 42%, var(--line)); }
-.confirmation-sound-option.is-selected { border-color: color-mix(in srgb, var(--accent) 65%, var(--line)); background: color-mix(in srgb, var(--accent) 7%, var(--surface)); }
-.confirmation-sound-option-icon { display: grid; width: 32px; height: 32px; flex: 0 0 auto; place-items: center; color: var(--accent); border: 1px solid var(--line); border-radius: 9px; background: var(--surface); }
-.confirmation-sound-option-copy { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 3px; }
-.confirmation-sound-option-copy strong { color: var(--text); font-size: 10px; font-weight: 740; }
-.confirmation-sound-option-copy small { color: var(--muted); font-size: 8px; line-height: 1.45; }
-.confirmation-sound-option-action { flex: 0 0 auto; color: var(--accent); font-size: 8px; font-weight: 720; white-space: nowrap; }
+.settings-preference-row--sound-select { display: grid; grid-template-columns: 34px minmax(0, 1fr); align-items: start; column-gap: 10px; row-gap: 8px; }
+.settings-preference-row--sound-select .settings-preference-icon { grid-column: 1; grid-row: 1 / span 2; margin-top: 2px; }
+.settings-preference-row--sound-select .settings-preference-copy { grid-column: 2; grid-row: 1; }
+.confirmation-sound-select { grid-column: 2; grid-row: 2; width: min(100%, 340px); min-width: 0; min-height: 38px; padding: 0 11px; color: var(--text); border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--line)); border-radius: 8px; background: var(--surface-soft); font-size: 10px; font-weight: 700; cursor: pointer; }
+.confirmation-sound-select:hover { border-color: color-mix(in srgb, var(--accent) 54%, var(--line)); }
+.confirmation-sound-select:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 38%, transparent); outline-offset: 2px; }
 .preference-switch { position: relative; width: 44px; height: 26px; flex: 0 0 auto; padding: 3px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--line); cursor: pointer; transition: background .16s ease, border-color .16s ease; }
 .preference-switch > span { display: block; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(12, 20, 32, .22); transition: transform .16s ease; }
 .preference-switch.is-on { border-color: var(--accent); background: var(--accent); }
@@ -250,10 +240,8 @@
   .settings-preference-icon { width: 30px; height: 30px; }
   .settings-preference-copy strong { font-size: 10px; }
   .settings-preference-copy small { font-size: 8px; }
-  .confirmation-sound-trigger { max-width: 39vw; min-height: 33px; gap: 4px; padding-inline: 8px; font-size: 8px; }
-  .confirmation-sound-option { gap: 8px; padding: 9px; }
-  .confirmation-sound-option-icon { width: 29px; height: 29px; }
-  .confirmation-sound-option-action { font-size: 7px; }
+  .settings-preference-row--sound-select { grid-template-columns: 30px minmax(0, 1fr); column-gap: 8px; }
+  .confirmation-sound-select { width: 100%; min-height: 36px; font-size: 9px; }
 }
 
 @media (max-width: 480px) {

@@ -5,10 +5,9 @@ import { useAuth } from '../context/AuthContext';
 import { useFinance } from '../context/FinanceContext';
 import { SecuritySeal } from '../components/SecuritySeal';
 import { PaymentAdminSettings } from '../components/PaymentAdminSettings';
-import { Modal } from '../components/Modal';
 import { COUNTRIES, REFERRAL_BONUS_DAYS, platformsForCountry } from '../data/defaults';
 import { convertCurrencyAmount, formatMoney, formatShortDate, getReferenceRate } from '../lib/format';
-import { CONFIRMATION_SOUND_OPTIONS, playConfirmationSound } from '../lib/confirmationSound';
+import { CONFIRMATION_SOUND_OPTIONS, isConfirmationSound, playConfirmationSound } from '../lib/confirmationSound';
 import { createReferralShareUrl } from '../lib/shareLinks';
 import { supabase } from '../lib/supabase';
 import type { CountryCode, CurrencyCode, Platform, ThemeSkin } from '../types';
@@ -64,7 +63,6 @@ export default function SettingsPage() {
   const selectedConfirmationSound = CONFIRMATION_SOUND_OPTIONS.find((option) => option.id === settings.confirmationSound) || CONFIRMATION_SOUND_OPTIONS[0];
   const [copied, setCopied] = useState(false);
   const [saved, setSaved] = useState(false);
-  const [soundPickerOpen, setSoundPickerOpen] = useState(false);
   const [newPlatform, setNewPlatform] = useState({ name: '', commission: '0' });
   const [platformMessage, setPlatformMessage] = useState('');
   const [profileName, setProfileName] = useState(user?.name || '');
@@ -286,11 +284,18 @@ export default function SettingsPage() {
             <span className="settings-preference-copy"><strong>Sonido al registrar</strong><small>Al confirmar ingresos o gastos desde el teclado numérico o el formulario.</small></span>
             <button className={`preference-switch${settings.soundOnRegister ? ' is-on' : ''}`} type="button" role="switch" aria-checked={settings.soundOnRegister} aria-label="Sonido al registrar" onClick={() => updateSettings({ soundOnRegister: !settings.soundOnRegister })}><span /></button>
           </div>
-          <div className="settings-preference-row">
+          {settings.soundOnRegister && <div className="settings-preference-row settings-preference-row--sound-select">
             <span className="settings-preference-icon"><Volume2 size={17} /></span>
-            <span className="settings-preference-copy"><strong>Tono de confirmación</strong><small>Elige y prueba uno de cinco sonidos cortos. Se guarda al instante.</small></span>
-            <button className="confirmation-sound-trigger" type="button" onClick={() => setSoundPickerOpen(true)} aria-haspopup="dialog" aria-expanded={soundPickerOpen} aria-label={`Elegir sonido de confirmación. Actual: ${selectedConfirmationSound.name}`}><span>{selectedConfirmationSound.name}</span><ChevronDown size={14} /></button>
-          </div>
+            <span className="settings-preference-copy"><strong>Tono de confirmación</strong><small>Elige un tono y escucha la vista previa al instante. Se guarda automáticamente.</small></span>
+            <select className="confirmation-sound-select" aria-label="Tono de confirmación" value={selectedConfirmationSound.id} onChange={(event) => {
+              const soundId = event.currentTarget.value;
+              if (!isConfirmationSound(soundId)) return;
+              updateSettings({ confirmationSound: soundId });
+              playConfirmationSound(soundId);
+            }}>
+              {CONFIRMATION_SOUND_OPTIONS.map((option) => <option value={option.id} key={option.id}>{option.name}</option>)}
+            </select>
+          </div>}
           <div className="settings-preference-row">
             <span className="settings-preference-icon settings-preference-sparkle"><Sparkles size={17} /></span>
             <span className="settings-preference-copy"><strong>Frases diarias</strong><small>Cápsula opcional, minimizable y movible por el borde. Usa el archivo original de frases del proyecto.</small></span>
@@ -303,23 +308,6 @@ export default function SettingsPage() {
       <SecuritySeal />
       <div className="settings-security"><ShieldCheck size={15} /><span>La seguridad de cuenta está gestionada por {user?.isDemo ? 'el almacenamiento local de este dispositivo' : 'Supabase Auth y políticas RLS'}.</span><Link to="/privacidad">Privacidad <ChevronDown size={12} /></Link>{!user?.isDemo && <button className="session-revoke-button" type="button" disabled={securityBusy} onClick={closeAllSessions}><LogOut size={13} />{securityBusy ? 'Cerrando…' : 'Cerrar sesiones activas'}</button>}{securityMessage && <span className="security-feedback" role="alert">{securityMessage}</span>}</div>
     </div></div>
-    {soundPickerOpen && <Modal title="Elige un sonido" eyebrow="CONFIRMACIÓN" onClose={() => setSoundPickerOpen(false)}>
-      <div className="confirmation-sound-modal">
-        <p className="confirmation-sound-intro">Toca una opción para escuchar una muestra breve y aplicarla al teclado numérico al instante.</p>
-        <div className="confirmation-sound-options" role="group" aria-label="Cinco sonidos preestablecidos">
-          {CONFIRMATION_SOUND_OPTIONS.map((option) => {
-            const selected = selectedConfirmationSound.id === option.id;
-            return <button className={`confirmation-sound-option${selected ? ' is-selected' : ''}`} type="button" key={option.id} aria-pressed={selected} onClick={() => {
-              updateSettings({ confirmationSound: option.id });
-              playConfirmationSound(option.id);
-            }}>
-              <span className="confirmation-sound-option-icon" aria-hidden="true">{selected ? <Check size={17} /> : <Volume2 size={16} />}</span>
-              <span className="confirmation-sound-option-copy"><strong>{option.name}</strong><small>{option.detail}</small></span>
-              <span className="confirmation-sound-option-action">{selected ? 'Elegido · escuchar' : 'Escuchar y elegir'}</span>
-            </button>;
-          })}
-        </div>
-      </div>
-    </Modal>}
+
   </>;
 }

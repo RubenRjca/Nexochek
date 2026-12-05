@@ -4,7 +4,7 @@ import { useAuth } from './AuthContext';
 import { supabase } from '../lib/supabase';
 import { getReferenceRate } from '../lib/format';
 import { countryDateKey, fetchOfficialExchangeRate, readExchangeRateCache, saveExchangeRateSnapshot, type ExchangeRateCache } from '../lib/exchangeRates';
-import { isConfirmationSound, playConfirmationSound } from '../lib/confirmationSound';
+import { isConfirmationSound, normalizeConfirmationSound, playConfirmationSound } from '../lib/confirmationSound';
 import type { CountryCode, CurrencyCode, ConfirmationSoundId, FinanceData, Movement, MovementType, PaymentMethod, ThemeMode, ThemeSkin, UserSettings } from '../types';
 
 const STORAGE_PREFIX = 'nexochek.finance.';
@@ -46,8 +46,13 @@ function readLegacySoundPreference(userId: string, fallback: boolean) {
 
 function readConfirmationSoundPreference(userId: string, fallback: ConfirmationSoundId): ConfirmationSoundId {
   try {
-    const value = localStorage.getItem(`${CONFIRMATION_SOUND_STORAGE_PREFIX}${userId}`);
-    if (isConfirmationSound(value)) return value;
+    const key = `${CONFIRMATION_SOUND_STORAGE_PREFIX}${userId}`;
+    const value = localStorage.getItem(key);
+    const normalizedSound = normalizeConfirmationSound(value);
+    if (normalizedSound) {
+      if (normalizedSound !== value) localStorage.setItem(key, normalizedSound);
+      return normalizedSound;
+    }
   } catch {
     // The preference remains available from the local finance snapshot.
   }
@@ -119,9 +124,8 @@ function loadLocal(userId: string, country: CountryCode, demo: boolean): Finance
       const fallback = emptyFinanceData(savedCountry, demo);
       const legacySoundPreference = readLegacySoundPreference(userId, fallback.settings.soundOnRegister);
       const parsedConfirmationSound = parsed.settings?.confirmationSound;
-      const savedConfirmationSound = isConfirmationSound(parsedConfirmationSound)
-        ? parsedConfirmationSound
-        : fallback.settings.confirmationSound;
+      const savedConfirmationSound = normalizeConfirmationSound(parsedConfirmationSound)
+        || fallback.settings.confirmationSound;
       const savedCurrency = isCurrencyCode(parsed.settings?.currency) ? parsed.settings.currency : fallback.settings.currency;
       const savedCycleDaysValue = Number(parsed.settings?.weekCycleDays);
       const dailyGoal = normalizeGoalAmount(parsed.settings?.dailyGoal, fallback.settings.dailyGoal);
@@ -334,9 +338,8 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       ]);
       if (cancelled) return;
       const hasRemoteSettings = Boolean(settingsResult.data && !settingsResult.error);
-      if (hasRemoteSettings && isConfirmationSound(settingsResult.data.confirmation_sound)) {
-        saveConfirmationSoundPreference(user.id, settingsResult.data.confirmation_sound);
-      }
+      const remoteConfirmationSound = normalizeConfirmationSound(settingsResult.data?.confirmation_sound);
+      if (remoteConfirmationSound) saveConfirmationSoundPreference(user.id, remoteConfirmationSound);
       let pendingOAuthCountry: UserSettings['country'] | undefined;
       try {
         const savedCountry = sessionStorage.getItem('nexochek.google-oauth-country');
@@ -382,7 +385,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
             reminder: String(row.reminder || ''),
             reminderDate: String(row.reminder_date || ''),
             soundOnRegister: typeof row.sound_on_register === 'boolean' ? row.sound_on_register : current.settings.soundOnRegister,
-            confirmationSound: isConfirmationSound(row.confirmation_sound) ? row.confirmation_sound : current.settings.confirmationSound,
+            confirmationSound: normalizeConfirmationSound(row.confirmation_sound) || current.settings.confirmationSound,
           };
         }
         const goalRows = !pendingOAuthCountry && !hasRemoteSettings && !goalsResult.error && Array.isArray(goalsResult.data)

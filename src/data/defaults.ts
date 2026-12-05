@@ -101,7 +101,7 @@ export const DEFAULT_SETTINGS: UserSettings = {
   avatar: undefined,
   reminder: '',
   reminderDate: '',
-  soundOnRegister: true,
+  soundOnRegister: false,
   confirmationSound: 'default',
   dailyPhrasesEnabled: false,
 };
