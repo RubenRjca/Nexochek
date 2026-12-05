@@ -697,17 +697,11 @@ body,
 .numeric-keypad-toolbar > span { flex: 1; color: var(--muted); font-size: 10px; font-weight: 850; letter-spacing: .11em; }
 .numeric-keypad-tool { display: inline-flex; min-height: 38px; align-items: center; justify-content: center; gap: 5px; padding: 0 9px; color: var(--muted-strong); border: 1px solid var(--line); border-radius: 9px; background: var(--surface); font-size: 11px; font-weight: 700; cursor: pointer; }
 .numeric-keypad-tool:hover { color: var(--keypad-accent); border-color: color-mix(in srgb, var(--keypad-accent) 36%, var(--line)); }
-.keypad-visibility-toggle > svg { color: var(--keypad-accent); }
 .numeric-keypad-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
 .numeric-keypad-key { min-height: 47px; color: var(--text); border: 1px solid var(--line); border-radius: 10px; background: var(--surface); box-shadow: 0 1px 2px rgba(23,32,50,.04); font-size: 17px; font-weight: 730; cursor: pointer; touch-action: manipulation; }
 .numeric-keypad-key:hover { color: var(--keypad-accent); border-color: color-mix(in srgb, var(--keypad-accent) 38%, var(--line)); background: color-mix(in srgb, var(--keypad-accent) 6%, var(--surface)); }
 .numeric-keypad-key:active { transform: scale(.98); }
 .numeric-keypad-key.keypad-clear-key { color: #c26657; font-size: 15px; }
-.numeric-keypad-current-amount { display: flex; min-height: 48px; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 12px; border: 1px solid color-mix(in srgb, var(--keypad-accent) 28%, var(--line)); border-radius: 10px; background: color-mix(in srgb, var(--keypad-accent) 7%, var(--surface)); }
-.numeric-keypad-current-label { color: var(--muted); font-size: 9px; font-weight: 850; letter-spacing: .1em; }
-.numeric-keypad-current-value { display: inline-flex; min-width: 0; align-items: baseline; gap: 8px; color: var(--keypad-accent); }
-.numeric-keypad-current-value small { font-size: 11px; font-weight: 850; }
-.numeric-keypad-current-value strong { max-width: min(50vw, 240px); overflow: hidden; color: var(--text); font-size: 21px; font-weight: 820; letter-spacing: -.035em; text-overflow: ellipsis; white-space: nowrap; }
 .numeric-keypad-voice-summary { display: flex; min-width: 0; flex-direction: column; gap: 4px; padding: 8px 10px; border: 1px solid color-mix(in srgb, var(--keypad-accent) 26%, var(--line)); border-radius: 9px; background: color-mix(in srgb, var(--keypad-accent) 6%, var(--surface)); }
 .numeric-keypad-voice-summary > span { color: var(--keypad-accent); font-size: 8px; font-weight: 850; letter-spacing: .09em; }
 .numeric-keypad-voice-summary > strong { display: -webkit-box; overflow: hidden; color: var(--text); font-size: 10px; font-weight: 690; line-height: 1.4; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
@@ -907,7 +901,6 @@ body,
   .quick-entry-field input { height: 45px; font-size: 16px; }
   .quick-entry-chip { min-height: 40px; font-size: 12px; }
   .numeric-keypad-toolbar > span { font-size: 9px; }
-  .keypad-visibility-toggle span { font-size: 10px; }
   .numeric-keypad-key { min-height: 46px; }
   .numeric-keypad-enter { min-height: 50px; font-size: 15px; }
   .today-company-summary { padding: 15px; }
@@ -1544,23 +1537,18 @@ body,
   .legal-page--app .legal-content section p { font-size: 10px; }
 }
 
-/* Frequent amounts, optional dictation, and the offline-first sync hint in Quick Entry. */
+/* Frequent amounts and the offline-first sync hint in Quick Entry. */
 .quick-entry-heading { align-items: center; justify-content: space-between; }
 .quick-entry-sync-status { display: inline-flex; min-height: 28px; flex: 0 0 auto; align-items: center; gap: 7px; padding: 0 9px; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; background: color-mix(in srgb, var(--surface) 82%, transparent); font-size: 10px; font-weight: 700; }
 .quick-entry-sync-status > span { width: 7px; height: 7px; flex: 0 0 auto; border-radius: 50%; background: #53aa85; box-shadow: 0 0 0 3px rgba(83,170,133,.11); }
 .quick-entry-sync-status.is-offline > span { background: #df9b46; box-shadow: 0 0 0 3px rgba(223,155,70,.13); }
 .quick-entry-sync-status.is-pending > span { background: #8295db; box-shadow: 0 0 0 3px rgba(130,149,219,.14); animation: quickSyncPulse 1.45s ease-in-out infinite; }
 .quick-entry-sync-status.is-local > span { background: #9aa4b4; box-shadow: none; }
-.quick-entry-amount-label { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 8px; }
-.quick-entry-voice-button { display: inline-flex; min-height: 29px; flex: 0 0 auto; align-items: center; justify-content: center; gap: 5px; padding: 0 9px; color: var(--entry-accent); border: 1px solid color-mix(in srgb, var(--entry-accent) 30%, var(--line)); border-radius: 999px; background: color-mix(in srgb, var(--entry-accent) 7%, var(--surface)); font-size: 10px; font-weight: 760; cursor: pointer; }
-.quick-entry-voice-button:hover:not(:disabled) { border-color: color-mix(in srgb, var(--entry-accent) 55%, var(--line)); background: color-mix(in srgb, var(--entry-accent) 12%, var(--surface)); }
-.quick-entry-voice-button:disabled { color: var(--muted); border-color: var(--line); background: var(--surface-soft); cursor: not-allowed; opacity: .82; }
-.quick-entry-voice-button.is-listening { color: #fff; border-color: #bd615d; background: #bd615d; box-shadow: 0 0 0 4px rgba(189,97,93,.13); }
 .quick-entry-frequent { display: flex; min-width: 0; flex-direction: column; gap: 6px; margin-top: -5px; }
 .quick-entry-frequent-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .quick-entry-frequent-chip { display: inline-flex; min-height: 31px; align-items: center; justify-content: center; padding: 0 11px; color: color-mix(in srgb, var(--entry-accent) 80%, var(--text)); border: 1px solid color-mix(in srgb, var(--entry-accent) 28%, var(--line)); border-radius: 999px; background: color-mix(in srgb, var(--entry-accent) 6%, var(--surface)); font-size: 11px; font-weight: 760; white-space: nowrap; cursor: pointer; transition: background .15s ease, transform .15s ease; }
 .quick-entry-frequent-chip:hover { background: color-mix(in srgb, var(--entry-accent) 13%, var(--surface)); transform: translateY(-1px); }
-.quick-entry-frequent-chip:focus-visible, .quick-entry-voice-button:focus-visible { outline: 3px solid color-mix(in srgb, var(--entry-accent) 36%, transparent); outline-offset: 2px; }
+.quick-entry-frequent-chip:focus-visible { outline: 3px solid color-mix(in srgb, var(--entry-accent) 36%, transparent); outline-offset: 2px; }
 @keyframes quickSyncPulse { 50% { opacity: .5; transform: scale(.85); } }
 
 /* Maintenance reserve and accumulated workdays are explicit in the real-net summary. */
@@ -1617,8 +1605,6 @@ body,
 @media (max-width: 760px) {
   .quick-entry-heading { align-items: flex-start; gap: 8px; }
   .quick-entry-sync-status { max-width: 48%; min-height: 26px; overflow: hidden; padding-inline: 7px; font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
-  .quick-entry-amount-label { align-items: flex-start; }
-  .quick-entry-voice-button { min-height: 32px; font-size: 10px; }
   .quick-entry-frequent-chips { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 5px; scrollbar-width: thin; }
   .quick-entry-frequent-chip { min-height: 32px; padding-inline: 10px; font-size: 10px; }
   .today-maintenance-summary { gap: 7px 12px; margin-top: 10px; padding: 9px; }

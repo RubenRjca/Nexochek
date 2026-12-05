@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type FormEvent, type PointerEvent } from 'react';
-import { ArrowDownLeft, ArrowUpRight, Bike, Check, ChevronDown, CircleHelp, Clock3, Mic, Package, Plus } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, Bike, Check, ChevronDown, CircleHelp, Clock3, Package, Plus } from 'lucide-react';
 import { useMobileKeypad } from '../hooks/useMobileKeypad';
 import { formatMoney } from '../lib/format';
 import { parseQuickVoiceEntry } from '../lib/quickEntryVoice';
@@ -327,12 +327,7 @@ export function QuickMovementEntry({
 
       <div className="quick-entry-amount-row">
         <label className="quick-entry-amount-field">
-          <span className="quick-entry-field-label quick-entry-amount-label">
-            <span>MONTO · {settings.currency}</span>
-            <button className={`quick-entry-voice-button${voiceListening ? ' is-listening' : ''}`} type="button" onClick={startVoiceEntry} disabled={!SpeechRecognition} aria-pressed={voiceListening} title={SpeechRecognition ? 'Dicta empresa, monto, gasto o cálculo; por ejemplo «servicio de Uber de 12» o «12 más 5 en Rappi»' : 'El dictado por voz no está disponible en este navegador'}>
-              <Mic size={14} /><span>{voiceListening ? 'Escuchando…' : 'Dictar'}</span>
-            </button>
-          </span>
+          <span className="quick-entry-field-label">MONTO · {settings.currency}</span>
           <span className="quick-entry-amount-input"><span>{settings.currency}</span><input ref={amountInputRef} id="quick-entry-amount" type="text" inputMode={mobileKeypadEnabled ? 'none' : 'decimal'} enterKeyHint="done" autoComplete="off" maxLength={17} placeholder="0,00" value={amount} onChange={(event) => changeAmount(event.target.value)} aria-label="Monto del movimiento" aria-controls={keypadId} aria-expanded={keypadOpen} onFocus={() => { if (mobileKeypadEnabled) setKeypadOpen(true); }} onClick={() => { if (mobileKeypadEnabled) setKeypadOpen(true); }} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); formRef.current?.requestSubmit(); } }} /><span className="quick-entry-amount-preview">{amount ? amount.replace('.', ',') : 'Listo para anotar'}</span></span>
         </label>
         <button className={`quick-entry-plus-button${type === 'expense' ? ' is-expense' : ''}`} type="submit" aria-label={`Guardar ${type === 'income' ? 'ingreso' : 'gasto'} en ${activePlatform?.name || 'empresa'}`} title="Guardar movimiento" style={accentStyle}><Plus size={22} /><span>Guardar</span></button>
@@ -379,7 +374,6 @@ export function QuickMovementEntry({
         companyName={activePlatform?.name || 'Empresa'}
         companyBadge={activePlatform?.badge || 'N'}
         companyLogo={activePlatform?.logoData}
-        currency={settings.currency}
         accentColor={accentColor}
       />
     </form>

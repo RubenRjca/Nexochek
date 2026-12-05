@@ -138,7 +138,6 @@ export function MovementForm({
           companyName={selectedPlatform?.name || 'Empresa'}
           companyBadge={selectedPlatform?.badge || 'N'}
           companyLogo={selectedPlatform?.logoData}
-          currency={settings.currency}
           accentColor={selectedPlatform?.color || '#7164d8'}
         />
         <div className="form-grid two-cols">

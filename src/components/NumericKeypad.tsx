@@ -1,6 +1,6 @@
 import { useEffect, useRef, type PointerEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronDown, Delete, Mic } from 'lucide-react';
+import { Delete, Mic } from 'lucide-react';
 import type { CSSProperties } from 'react';
 import { useBackDismissal } from '../context/BackButtonContext';
 
@@ -76,7 +76,6 @@ export function NumericKeypad({
   companyName,
   companyBadge,
   companyLogo,
-  currency,
   accentColor,
 }: {
   id: string;
@@ -92,7 +91,6 @@ export function NumericKeypad({
   companyName: string;
   companyBadge: string;
   companyLogo?: string;
-  currency: string;
   accentColor: string;
 }) {
   const keypadRef = useRef<HTMLElement>(null);
@@ -125,7 +123,6 @@ export function NumericKeypad({
   if (!open || typeof document === 'undefined') return null;
 
   const style = { '--keypad-accent': accentColor } as CSSProperties;
-  const displayedAmount = value ? value.replace('.', ',') : '0,00';
   const keypad = <>
     <div className="numeric-keypad-backdrop" aria-hidden="true" data-numeric-keypad />
     <section ref={keypadRef} id={id} className="numeric-keypad numeric-keypad-overlay" style={style} role="dialog" aria-label={`Teclado numérico para ${companyName}`} data-numeric-keypad>
@@ -135,14 +132,6 @@ export function NumericKeypad({
         <button className="numeric-keypad-tool" type="button" aria-label="Borrar último dígito" title="Borrar último dígito" onPointerDown={keepPointerFocus} onClick={() => onChange(value.slice(0, -1))}>
           <Delete size={17} />
         </button>
-        <button className="numeric-keypad-tool keypad-visibility-toggle" type="button" aria-label="Ocultar teclado" title="Ocultar teclado" onClick={onClose}>
-          <ChevronDown size={16} />
-          <span>Ocultar teclado</span>
-        </button>
-      </div>
-      <div className="numeric-keypad-current-amount" aria-label={`Monto actual ${currency} ${displayedAmount}`}>
-        <span className="numeric-keypad-current-label">MONTO ACTUAL</span>
-        <span className="numeric-keypad-current-value"><small>{currency}</small><strong>{displayedAmount}</strong></span>
       </div>
       {voiceSummary && <div className="numeric-keypad-voice-summary" role="status" aria-live="polite">
         <span>DICTADO · REVISAR ANTES DE GUARDAR</span>
