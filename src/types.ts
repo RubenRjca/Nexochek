@@ -3,6 +3,7 @@ export type CurrencyCode = 'VES' | 'COP' | 'PEN' | 'USD';
 export type ThemeMode = 'light' | 'dark';
 export type ThemeSkin = 'default' | 'emerald-carbon' | 'night-cobalt' | 'urban-ivory';
 export type ConfirmationSoundId = 'default' | 'cash-register' | 'electronic' | 'funny' | 'nature' | 'lightning';
+export type MaintenanceReserveMode = 'off' | 'percentage' | 'fixed';
 export type MovementType = 'income' | 'expense';
 export type PaymentMethod = 'cash' | 'transfer' | 'digital' | 'delivery' | 'mobile_payment' | 'zelle' | 'binance' | 'zinli' | 'nequi' | 'daviplata' | 'transfiya_breb' | 'yape' | 'plin' | 'card_pos';
 export type GoalPeriod = 'daily' | 'weekly';
@@ -53,6 +54,9 @@ export interface UserSettings {
   soundOnRegister: boolean;
   confirmationSound: ConfirmationSoundId;
   dailyPhrasesEnabled: boolean;
+  maintenanceReserveMode: MaintenanceReserveMode;
+  maintenanceReservePercent: number;
+  maintenanceReserveDailyAmount: number;
 }
 
 export interface FinanceData {

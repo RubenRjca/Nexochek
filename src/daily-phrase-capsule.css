@@ -1,91 +1,75 @@
-/* Optional, vertically draggable phrase capsule docked to the screen edge. */
-.daily-phrase-capsule {
+/* Compact edge tab: one tap reveals only the phrase; dragging moves it vertically. */
+.daily-phrase-tab {
   position: fixed;
   z-index: 76;
   right: 0;
-  width: min(326px, calc(100vw - 12px));
-  max-height: min(270px, calc(100dvh - 82px));
-  overflow: hidden;
-  color: var(--text);
-  border: 1px solid color-mix(in srgb, var(--accent) 25%, var(--line));
+  display: flex;
+  width: 46px;
+  min-height: 58px;
+  align-items: center;
+  justify-content: center;
+  padding: 9px 7px;
+  color: #fff;
+  border: 1px solid color-mix(in srgb, var(--accent) 48%, transparent);
   border-right: 0;
   border-radius: 15px 0 0 15px;
-  background: var(--surface-raised);
-  box-shadow: 0 14px 38px rgba(8, 16, 28, .2), inset 0 1px rgba(255, 255, 255, .22);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-}
-.daily-phrase-header {
-  display: flex;
-  min-height: 43px;
-  align-items: center;
-  gap: 5px;
-  padding: 5px 7px 5px 10px;
-  border-bottom: 1px solid var(--line);
-  background: color-mix(in srgb, var(--accent-weak) 45%, var(--surface));
-}
-.daily-phrase-drag-handle {
-  display: flex;
-  min-width: 0;
-  min-height: 31px;
-  flex: 1;
-  align-items: center;
-  gap: 6px;
-  padding: 0 3px;
-  color: var(--muted);
-  border: 0;
-  border-radius: 7px;
-  background: transparent;
-  cursor: grab;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--accent-bright) 82%, #fff), var(--accent) 75%);
+  box-shadow: 0 9px 26px rgba(9, 17, 31, .24), inset 0 1px rgba(255, 255, 255, .3);
+  cursor: pointer;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
+  transition: width .2s ease, background-color .2s ease, box-shadow .2s ease;
 }
-.daily-phrase-drag-handle:active { cursor: grabbing; }
-.daily-phrase-drag-handle > svg { flex: 0 0 auto; color: var(--accent); }
-.daily-phrase-drag-handle > span { display: inline-flex; min-width: 0; align-items: center; gap: 6px; overflow: hidden; color: var(--text); font-size: 10px; font-weight: 760; text-overflow: ellipsis; white-space: nowrap; }
-.daily-phrase-drag-handle > span svg { flex: 0 0 auto; color: var(--accent); }
-.daily-phrase-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 2px; }
-.daily-phrase-actions button {
-  display: grid;
-  width: 29px;
-  height: 29px;
-  place-items: center;
-  color: var(--muted-strong);
-  border: 0;
-  border-radius: 7px;
-  background: transparent;
-  cursor: pointer;
-}
-.daily-phrase-actions button:hover { color: var(--accent); background: var(--accent-weak); }
-.daily-phrase-content { display: flex; flex-direction: column; gap: 9px; max-height: 218px; overflow-y: auto; padding: 12px 14px 13px; }
-.daily-phrase-content p { margin: 0; color: var(--text); font-size: 12px; font-weight: 590; line-height: 1.65; overflow-wrap: anywhere; }
-.daily-phrase-content p.is-placeholder { color: var(--muted); font-size: 10px; font-weight: 550; }
-.daily-phrase-content small { color: var(--muted); font-size: 9px; text-transform: capitalize; }
-.daily-phrase-reopen {
-  position: fixed;
-  z-index: 76;
-  right: 0;
-  display: grid;
-  width: 42px;
-  height: 54px;
-  place-items: center;
+.daily-phrase-tab:hover { filter: brightness(1.06); }
+.daily-phrase-tab-label {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
   color: #fff;
-  border: 1px solid color-mix(in srgb, var(--accent) 42%, transparent);
-  border-right: 0;
-  border-radius: 13px 0 0 13px;
-  background: linear-gradient(180deg, var(--accent-bright), var(--accent));
-  box-shadow: 0 8px 24px rgba(12, 20, 34, .23);
-  cursor: pointer;
 }
-.daily-phrase-reopen:hover { filter: brightness(1.06); }
-.daily-phrase-reopen:focus-visible,
-.daily-phrase-drag-handle:focus-visible,
-.daily-phrase-actions button:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 2px; }
+.daily-phrase-tab-label svg { flex: 0 0 auto; }
+.daily-phrase-tab-label > span { font-size: 9px; font-weight: 800; letter-spacing: .025em; }
+.daily-phrase-tab.is-expanded {
+  width: min(365px, calc(100vw - 10px));
+  max-height: min(270px, calc(100dvh - 76px));
+  justify-content: flex-start;
+  overflow-y: auto;
+  padding: 17px 20px;
+  color: var(--text);
+  border-color: color-mix(in srgb, var(--accent) 32%, var(--line));
+  border-right: 0;
+  border-radius: 17px 0 0 17px;
+  background: color-mix(in srgb, var(--surface-raised) 96%, var(--accent-weak));
+  box-shadow: 0 16px 42px rgba(8, 16, 28, .23), inset 0 1px rgba(255, 255, 255, .35);
+  backdrop-filter: blur(17px);
+  -webkit-backdrop-filter: blur(17px);
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--accent) 34%, transparent) transparent;
+}
+.daily-phrase-tab.is-expanded:hover { filter: none; }
+.daily-phrase-tab-text {
+  display: block;
+  width: 100%;
+  margin: auto 0;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 660;
+  line-height: 1.58;
+  letter-spacing: -.012em;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.daily-phrase-tab:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 48%, white); outline-offset: 3px; }
 
 @media (max-width: 760px) {
-  .daily-phrase-capsule { width: min(310px, calc(100vw - 8px)); max-height: min(250px, calc(100dvh - 75px)); }
-  .daily-phrase-content { max-height: min(197px, calc(100dvh - 130px)); padding: 10px 12px 12px; }
-  .daily-phrase-content p { font-size: 11px; }
-  .daily-phrase-reopen { width: 39px; height: 50px; }
+  .daily-phrase-tab { width: 42px; min-height: 54px; padding-inline: 6px; border-radius: 13px 0 0 13px; }
+  .daily-phrase-tab-label > span { font-size: 8px; }
+  .daily-phrase-tab.is-expanded { width: min(340px, calc(100vw - 8px)); max-height: min(250px, calc(100dvh - 70px)); padding: 15px 17px; border-radius: 15px 0 0 15px; }
+  .daily-phrase-tab-text { font-size: 14px; line-height: 1.58; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .daily-phrase-tab { transition: none; }
 }

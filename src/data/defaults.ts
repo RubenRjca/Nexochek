@@ -104,6 +104,9 @@ export const DEFAULT_SETTINGS: UserSettings = {
   soundOnRegister: false,
   confirmationSound: 'default',
   dailyPhrasesEnabled: false,
+  maintenanceReserveMode: 'off',
+  maintenanceReservePercent: 0,
+  maintenanceReserveDailyAmount: 0,
 };
 
 export const plans = [

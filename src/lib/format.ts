@@ -96,7 +96,37 @@ export function sumMovements(movements: Movement[], settings: UserSettings) {
   const digitalIncome = incomes.filter((item) => item.paymentMethod !== 'cash').reduce((sum, item) => sum + movementAmountInSettings(item, item.amount + item.tip, settings), 0);
   const km = movements.reduce((sum, item) => sum + (item.type === 'income' ? item.km || 0 : 0), 0);
   const wear = km * settings.wearCostPerKm;
-  return { gross, tips, expenses: expenseTotal, commissions, wear, cashIncome, digitalIncome, net: gross + tips - expenseTotal - commissions - wear, km, incomeCount: incomes.length };
+  const netBeforeMaintenance = gross + tips - expenseTotal - commissions - wear;
+  const workdayIncome = new Map<string, number>();
+  incomes.forEach((movement) => {
+    const key = localDateKey(movement.createdAt);
+    workdayIncome.set(key, (workdayIncome.get(key) || 0) + movementAmountInSettings(movement, movement.amount + movement.tip, settings));
+  });
+  const maintenanceReserve = settings.maintenanceReserveMode === 'percentage'
+    ? Array.from(workdayIncome.values()).reduce((sum, income) => sum + income * Math.min(100, Math.max(0, settings.maintenanceReservePercent)) / 100, 0)
+    : settings.maintenanceReserveMode === 'fixed'
+      ? workdayIncome.size * Math.max(0, settings.maintenanceReserveDailyAmount)
+      : 0;
+  return {
+    gross,
+    tips,
+    expenses: expenseTotal,
+    commissions,
+    wear,
+    maintenanceReserve,
+    netBeforeMaintenance,
+    cashIncome,
+    digitalIncome,
+    net: netBeforeMaintenance - maintenanceReserve,
+    km,
+    incomeCount: incomes.length,
+  };
+}
+
+export function countWorkdays(movements: Movement[]) {
+  return new Set(movements
+    .filter((movement) => movement.type === 'income' && Number.isFinite(new Date(movement.createdAt).getTime()))
+    .map((movement) => localDateKey(movement.createdAt))).size;
 }
 
 export function localDateKey(value: Date | string) {

@@ -5,7 +5,9 @@ import { supabase } from '../lib/supabase';
 import { getReferenceRate } from '../lib/format';
 import { countryDateKey, fetchOfficialExchangeRate, readExchangeRateCache, saveExchangeRateSnapshot, type ExchangeRateCache } from '../lib/exchangeRates';
 import { isConfirmationSound, normalizeConfirmationSound, playConfirmationSound } from '../lib/confirmationSound';
-import type { CountryCode, CurrencyCode, ConfirmationSoundId, FinanceData, Movement, MovementType, PaymentMethod, ThemeMode, ThemeSkin, UserSettings } from '../types';
+import type { CountryCode, CurrencyCode, ConfirmationSoundId, FinanceData, MaintenanceReserveMode, Movement, MovementType, PaymentMethod, ThemeMode, ThemeSkin, UserSettings } from '../types';
+
+export type FinanceSyncStatus = 'local' | 'offline' | 'pending' | 'synced';
 
 const STORAGE_PREFIX = 'nexochek.finance.';
 const PUBLIC_THEME_KEY = 'nexochek.public-theme.v1';
@@ -31,6 +33,10 @@ function inferWeekCycleDays(dailyGoal: number, weeklyGoal: number, fallback = 7)
 
 function isThemeSkin(value: unknown): value is ThemeSkin {
   return value === 'default' || value === 'emerald-carbon' || value === 'night-cobalt' || value === 'urban-ivory';
+}
+
+function isMaintenanceReserveMode(value: unknown): value is MaintenanceReserveMode {
+  return value === 'off' || value === 'percentage' || value === 'fixed';
 }
 
 function readLegacySoundPreference(userId: string, fallback: boolean) {
@@ -89,6 +95,8 @@ interface MovementInput {
 
 interface FinanceContextValue {
   data: FinanceData;
+  syncStatus: FinanceSyncStatus;
+  pendingSyncCount: number;
   exchangeRates: ExchangeRateCache;
   updateSettings: (patch: Partial<UserSettings>) => void;
   setTheme: (theme: ThemeMode) => void;
@@ -120,6 +128,7 @@ function loadLocal(userId: string, country: CountryCode, demo: boolean): Finance
     const raw = localStorage.getItem(storageKey(userId));
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<FinanceData>;
+      const maintenanceReserveMode = parsed.settings?.maintenanceReserveMode;
       const savedCountry = parsed.settings?.country === 'CO' || parsed.settings?.country === 'PE' || parsed.settings?.country === 'VE' ? parsed.settings.country : country;
       const fallback = emptyFinanceData(savedCountry, demo);
       const legacySoundPreference = readLegacySoundPreference(userId, fallback.settings.soundOnRegister);
@@ -174,6 +183,9 @@ function loadLocal(userId: string, country: CountryCode, demo: boolean): Finance
           soundOnRegister: typeof parsed.settings?.soundOnRegister === 'boolean' ? parsed.settings.soundOnRegister : legacySoundPreference,
           confirmationSound: readConfirmationSoundPreference(userId, savedConfirmationSound),
           dailyPhrasesEnabled: typeof parsed.settings?.dailyPhrasesEnabled === 'boolean' ? parsed.settings.dailyPhrasesEnabled : fallback.settings.dailyPhrasesEnabled,
+          maintenanceReserveMode: isMaintenanceReserveMode(maintenanceReserveMode) ? maintenanceReserveMode : fallback.settings.maintenanceReserveMode,
+          maintenanceReservePercent: Math.min(100, normalizeGoalAmount(parsed.settings?.maintenanceReservePercent, fallback.settings.maintenanceReservePercent)),
+          maintenanceReserveDailyAmount: normalizeGoalAmount(parsed.settings?.maintenanceReserveDailyAmount, fallback.settings.maintenanceReserveDailyAmount),
         },
         movements,
         theme: parsed.theme === 'dark' ? 'dark' : 'light',
@@ -270,6 +282,19 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       window.removeEventListener('offline', updateNetwork);
     };
   }, []);
+
+  useEffect(() => {
+    if (!data.pendingSyncIds.length && !data.pendingDeleteIds.length) return;
+    const retryPendingSync = () => {
+      if (navigator.onLine && !document.hidden) setSyncPulse((pulse) => pulse + 1);
+    };
+    window.addEventListener('focus', retryPendingSync);
+    document.addEventListener('visibilitychange', retryPendingSync);
+    return () => {
+      window.removeEventListener('focus', retryPendingSync);
+      document.removeEventListener('visibilitychange', retryPendingSync);
+    };
+  }, [data.pendingSyncIds, data.pendingDeleteIds]);
 
   useEffect(() => {
     setRemoteReadyId(undefined);
@@ -386,6 +411,9 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
             reminderDate: String(row.reminder_date || ''),
             soundOnRegister: typeof row.sound_on_register === 'boolean' ? row.sound_on_register : current.settings.soundOnRegister,
             confirmationSound: normalizeConfirmationSound(row.confirmation_sound) || current.settings.confirmationSound,
+            maintenanceReserveMode: isMaintenanceReserveMode(row.maintenance_reserve_mode) ? row.maintenance_reserve_mode : current.settings.maintenanceReserveMode,
+            maintenanceReservePercent: Math.min(100, normalizeGoalAmount(row.maintenance_reserve_percent, current.settings.maintenanceReservePercent)),
+            maintenanceReserveDailyAmount: normalizeGoalAmount(row.maintenance_reserve_daily_amount, current.settings.maintenanceReserveDailyAmount),
           };
         }
         const goalRows = !pendingOAuthCountry && !hasRemoteSettings && !goalsResult.error && Array.isArray(goalsResult.data)
@@ -467,6 +495,9 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
           reminder_date: settings.reminderDate || null,
           sound_on_register: settings.soundOnRegister,
           confirmation_sound: settings.confirmationSound,
+          maintenance_reserve_mode: settings.maintenanceReserveMode,
+          maintenance_reserve_percent: settings.maintenanceReservePercent,
+          maintenance_reserve_daily_amount: settings.maintenanceReserveDailyAmount,
           theme: data.theme,
         }, { onConflict: 'user_id' }),
         client.from('goals').upsert([
@@ -673,7 +704,15 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   }, [user?.country]);
 
   const visibleData = useMemo(() => user && dataOwnerId !== user.id ? emptyFinanceData(user.country, Boolean(user.isDemo)) : data, [data, dataOwnerId, user?.id, user?.country, user?.isDemo]);
-  const value = useMemo(() => ({ data: visibleData, exchangeRates, updateSettings, setTheme, setSkin, toggleTheme, movementRegistrationPulse, addMovement, updateMovement, removeMovement, exportBackup, exportCsv, resetDemo }), [visibleData, exchangeRates, updateSettings, setTheme, setSkin, toggleTheme, movementRegistrationPulse, addMovement, updateMovement, removeMovement, exportBackup, exportCsv, resetDemo]);
+  const pendingSyncCount = visibleData.pendingSyncIds.length + visibleData.pendingDeleteIds.length;
+  const syncStatus: FinanceSyncStatus = !user || user.isDemo || !supabase
+    ? 'local'
+    : !online
+      ? 'offline'
+      : pendingSyncCount > 0 || remoteReadyId !== user.id
+        ? 'pending'
+        : 'synced';
+  const value = useMemo(() => ({ data: visibleData, syncStatus, pendingSyncCount, exchangeRates, updateSettings, setTheme, setSkin, toggleTheme, movementRegistrationPulse, addMovement, updateMovement, removeMovement, exportBackup, exportCsv, resetDemo }), [visibleData, syncStatus, pendingSyncCount, exchangeRates, updateSettings, setTheme, setSkin, toggleTheme, movementRegistrationPulse, addMovement, updateMovement, removeMovement, exportBackup, exportCsv, resetDemo]);
   return <FinanceContext.Provider value={value}>{children}</FinanceContext.Provider>;
 }
 

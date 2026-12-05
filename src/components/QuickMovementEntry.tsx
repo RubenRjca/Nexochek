@@ -1,31 +1,71 @@
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type FormEvent, type PointerEvent } from 'react';
-import { ArrowDownLeft, ArrowUpRight, Bike, Check, ChevronDown, CircleHelp, Clock3, Package, Plus } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, Bike, Check, ChevronDown, CircleHelp, Clock3, Mic, Package, Plus } from 'lucide-react';
 import { useMobileKeypad } from '../hooks/useMobileKeypad';
+import { formatMoney } from '../lib/format';
+import { parseQuickVoiceEntry } from '../lib/quickEntryVoice';
 import { paymentOptions } from '../lib/paymentMethods';
-import type { PaymentMethod, UserSettings } from '../types';
+import type { Movement, PaymentMethod, UserSettings } from '../types';
+import type { FinanceSyncStatus } from '../context/FinanceContext';
 import type { MovementDraft } from './MovementForm';
 import { NumericKeypad } from './NumericKeypad';
 
-const expenseCategories = ['Combustible', 'Peaje', 'Alimentación', 'Mantenimiento'];
+const expenseCategories = ['Combustible', 'Peaje', 'Alimentación', 'Mantenimiento', 'Otro'];
+const SUGGESTION_WINDOW_MS = 90 * 24 * 60 * 60 * 1000;
+
+interface SpeechRecognitionAlternativeLike { transcript: string }
+interface SpeechRecognitionResultLike extends ArrayLike<SpeechRecognitionAlternativeLike> {}
+interface SpeechRecognitionEventLike { results: ArrayLike<SpeechRecognitionResultLike> }
+interface SpeechRecognitionLike {
+  lang: string;
+  interimResults: boolean;
+  maxAlternatives: number;
+  onresult: ((event: SpeechRecognitionEventLike) => void) | null;
+  onerror: (() => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+}
+type SpeechRecognitionConstructor = new () => SpeechRecognitionLike;
+type WindowWithSpeechRecognition = Window & {
+  SpeechRecognition?: SpeechRecognitionConstructor;
+  webkitSpeechRecognition?: SpeechRecognitionConstructor;
+};
+
+function speechRecognitionConstructor(): SpeechRecognitionConstructor | undefined {
+  if (typeof window === 'undefined') return undefined;
+  const browserWindow = window as WindowWithSpeechRecognition;
+  return browserWindow.SpeechRecognition || browserWindow.webkitSpeechRecognition;
+}
 
 function paymentChipLabel(label: string, method: PaymentMethod) {
   if (method === 'cash') return 'Efectivo';
   return label.replace(/\s+\([^)]*\)$/, '');
 }
 
+function readableAmount(amount: number, currency: UserSettings['currency']) {
+  return formatMoney(amount, currency, { decimals: Number.isInteger(amount) ? 0 : 2 });
+}
+
 export function QuickMovementEntry({
   settings,
   platformId,
+  movements,
+  syncStatus,
+  pendingSyncCount,
   onPlatformChange,
   onSave,
 }: {
   settings: UserSettings;
   platformId: string;
+  movements: Movement[];
+  syncStatus: FinanceSyncStatus;
+  pendingSyncCount: number;
   onPlatformChange: (id: string) => void;
   onSave: (draft: MovementDraft) => unknown;
 }) {
   const formRef = useRef<HTMLFormElement>(null);
   const amountInputRef = useRef<HTMLInputElement>(null);
+  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const keypadId = useId();
   const [type, setType] = useState<'income' | 'expense'>('income');
   const [amount, setAmount] = useState('');
@@ -40,11 +80,42 @@ export function QuickMovementEntry({
   const [encomienda, setEncomienda] = useState(false);
   const [error, setError] = useState('');
   const [feedback, setFeedback] = useState('');
+  const [voiceListening, setVoiceListening] = useState(false);
   const activePlatform = settings.platforms.find((platform) => platform.id === platformId) || settings.platforms[0];
   const activePlatformId = activePlatform?.id || 'particular';
   const accentColor = activePlatform?.color || '#7164d8';
   const accentStyle = { '--entry-accent': accentColor } as CSSProperties;
   const methods = useMemo(() => paymentOptions(settings.country), [settings.country]);
+  const SpeechRecognition = speechRecognitionConstructor();
+  const currentTime = Date.now();
+  const frequentAmounts = useMemo(() => {
+    const recent = movements.filter((movement) => {
+      const created = new Date(movement.createdAt).getTime();
+      return movement.type === type
+        && movement.platformId === activePlatformId
+        && Number.isFinite(movement.amount)
+        && movement.amount > 0
+        && created <= currentTime
+        && created >= currentTime - SUGGESTION_WINDOW_MS;
+    });
+    const candidates = recent.length >= 3 ? recent : movements.filter((movement) => movement.type === type && movement.platformId === activePlatformId && Number.isFinite(movement.amount) && movement.amount > 0);
+    const counts = new Map<string, { amount: number; count: number; latest: number }>();
+    candidates.forEach((movement) => {
+      const amountKey = (Math.round(movement.amount * 100) / 100).toFixed(2);
+      const latest = new Date(movement.createdAt).getTime();
+      const existing = counts.get(amountKey);
+      counts.set(amountKey, {
+        amount: Number(amountKey),
+        count: (existing?.count || 0) + 1,
+        latest: Math.max(existing?.latest || 0, Number.isFinite(latest) ? latest : 0),
+      });
+    });
+    return [...counts.values()]
+      .sort((a, b) => b.count - a.count || b.latest - a.latest)
+      .slice(0, 4)
+      .map((item) => item.amount);
+  }, [activePlatformId, currentTime, movements, type]);
+
   const closeKeypad = () => {
     setKeypadOpen(false);
     amountInputRef.current?.blur();
@@ -62,6 +133,11 @@ export function QuickMovementEntry({
   useEffect(() => {
     if (!methods.some((method) => method.id === paymentMethod)) setPaymentMethod('cash');
   }, [methods, paymentMethod]);
+
+  useEffect(() => () => {
+    recognitionRef.current?.stop();
+    recognitionRef.current = null;
+  }, []);
 
   const clearMessages = () => {
     setError('');
@@ -83,6 +159,56 @@ export function QuickMovementEntry({
     if (tipVisible) setTip('');
     setTipVisible(!tipVisible);
     clearMessages();
+  };
+
+  const startVoiceEntry = () => {
+    if (recognitionRef.current) {
+      recognitionRef.current.stop();
+      return;
+    }
+    const Recognition = speechRecognitionConstructor();
+    if (!Recognition) return;
+    const recognition = new Recognition();
+    recognition.lang = `es-${settings.country}`;
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 1;
+    recognition.onresult = (event) => {
+      const transcript = event.results[0]?.[0]?.transcript?.trim() || '';
+      const parsed = parseQuickVoiceEntry(transcript, settings, activePlatformId);
+      if (!parsed) {
+        setError('No reconocí el monto. Prueba con una frase como «15 Uber» o «8 gasolina».');
+        setFeedback('');
+        return;
+      }
+      setType(parsed.type);
+      setAmount(String(parsed.amount).replace('.', ','));
+      setCategory(parsed.category || expenseCategories[0]);
+      setNote(parsed.note || '');
+      setKeypadOpen(false);
+      if (parsed.platformId) onPlatformChange(parsed.platformId);
+      setError('');
+      setFeedback(`Dictado: «${transcript}». Revisa los datos y toca Guardar.`);
+    };
+    recognition.onerror = () => {
+      setError('No se pudo completar el dictado. Puedes escribir el movimiento manualmente.');
+      setFeedback('');
+      setVoiceListening(false);
+    };
+    recognition.onend = () => {
+      recognitionRef.current = null;
+      setVoiceListening(false);
+    };
+    recognitionRef.current = recognition;
+    setVoiceListening(true);
+    setError('');
+    setFeedback('');
+    try {
+      recognition.start();
+    } catch {
+      recognitionRef.current = null;
+      setVoiceListening(false);
+      setError('El micrófono no está disponible en este momento.');
+    }
   };
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
@@ -131,12 +257,21 @@ export function QuickMovementEntry({
     setFeedback(`${type === 'income' ? 'Ingreso' : 'Gasto'} guardado en ${activePlatform?.name || 'Nexochek'}.`);
   };
 
+  const syncCopy = syncStatus === 'offline'
+    ? pendingSyncCount ? `${pendingSyncCount} pendiente${pendingSyncCount === 1 ? '' : 's'} · sin conexión` : 'Sin conexión'
+    : syncStatus === 'pending'
+      ? pendingSyncCount ? `Sincronizando · ${pendingSyncCount}` : 'Conectando'
+      : syncStatus === 'synced' ? 'Sincronizado' : 'Solo en este dispositivo';
+
   return <section className="panel quick-entry-panel" style={accentStyle} aria-label="Registro rápido por empresa">
     <div className="quick-entry-heading">
       <div>
         <span className="panel-kicker">REGISTRO RÁPIDO</span>
         <h2>Anota un movimiento</h2>
       </div>
+      <span className={`quick-entry-sync-status is-${syncStatus}`} role="status" aria-live="polite" title={syncStatus === 'local' ? 'Este espacio se guarda en el dispositivo.' : syncStatus === 'offline' ? 'Los movimientos nuevos quedan guardados localmente para sincronizarse cuando vuelva la conexión.' : syncStatus === 'pending' ? 'Guardamos los movimientos en este dispositivo mientras se sincronizan.' : 'Los movimientos pendientes ya están sincronizados.'}>
+        <span aria-hidden="true" />{syncCopy}
+      </span>
     </div>
 
     <form ref={formRef} className="quick-entry-form" onSubmit={submit} onPointerDownCapture={dismissKeypadForOtherControl}>
@@ -156,11 +291,23 @@ export function QuickMovementEntry({
 
       <div className="quick-entry-amount-row">
         <label className="quick-entry-amount-field">
-          <span className="quick-entry-field-label">MONTO · {settings.currency}</span>
+          <span className="quick-entry-field-label quick-entry-amount-label">
+            <span>MONTO · {settings.currency}</span>
+            <button className={`quick-entry-voice-button${voiceListening ? ' is-listening' : ''}`} type="button" onClick={startVoiceEntry} disabled={!SpeechRecognition} aria-pressed={voiceListening} title={SpeechRecognition ? 'Dictar un movimiento como «15 Uber» o «8 gasolina»' : 'El dictado por voz no está disponible en este navegador'}>
+              <Mic size={14} /><span>{voiceListening ? 'Escuchando…' : 'Dictar'}</span>
+            </button>
+          </span>
           <span className="quick-entry-amount-input"><span>{settings.currency}</span><input ref={amountInputRef} id="quick-entry-amount" type="text" inputMode={mobileKeypadEnabled ? 'none' : 'decimal'} enterKeyHint="done" autoComplete="off" maxLength={17} placeholder="0,00" value={amount} onChange={(event) => changeAmount(event.target.value)} aria-label="Monto del movimiento" aria-controls={keypadId} aria-expanded={keypadOpen} onFocus={() => { if (mobileKeypadEnabled) setKeypadOpen(true); }} onClick={() => { if (mobileKeypadEnabled) setKeypadOpen(true); }} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); formRef.current?.requestSubmit(); } }} /><span className="quick-entry-amount-preview">{amount ? amount.replace('.', ',') : 'Listo para anotar'}</span></span>
         </label>
         <button className={`quick-entry-plus-button${type === 'expense' ? ' is-expense' : ''}`} type="submit" aria-label={`Guardar ${type === 'income' ? 'ingreso' : 'gasto'} en ${activePlatform?.name || 'empresa'}`} title="Guardar movimiento" style={accentStyle}><Plus size={22} /><span>Guardar</span></button>
       </div>
+
+      {frequentAmounts.length > 0 && <div className="quick-entry-frequent">
+        <span className="quick-entry-field-label">MONTOS FRECUENTES · {activePlatform?.name || 'CANAL ACTIVO'}</span>
+        <div className="quick-entry-frequent-chips" role="group" aria-label={`Montos frecuentes para ${type === 'income' ? 'ingresos' : 'gastos'} en ${activePlatform?.name || 'el canal activo'}`}>
+          {frequentAmounts.map((frequentAmount) => <button type="button" key={frequentAmount.toFixed(2)} className="quick-entry-frequent-chip" onClick={() => changeAmount(String(frequentAmount).replace('.', ','))} aria-label={`Usar monto ${readableAmount(frequentAmount, settings.currency)}`} title="Rellenar monto; todavía debes confirmar el registro">{readableAmount(frequentAmount, settings.currency)}</button>)}
+        </div>
+      </div>}
 
       <div className="quick-entry-details-grid">
         {tipVisible && type === 'income' && <label className="quick-entry-field"><span>Propina · {settings.currency}</span><input type="text" inputMode="decimal" maxLength={17} value={tip} onChange={(event) => { setTip(event.target.value); clearMessages(); }} placeholder="0" aria-label="Monto de propina" /></label>}

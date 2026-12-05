@@ -9,7 +9,7 @@ import { useFinance } from '../context/FinanceContext';
 import { useBackNavigation } from '../context/BackButtonContext';
 import { useCurrentDate } from '../hooks/useCurrentDate';
 import { COUNTRIES } from '../data/defaults';
-import { formatLongDate, formatMoney, formatShortDate, isSameDay, localDateKey, startOfWeek, sumMovements } from '../lib/format';
+import { countWorkdays, formatLongDate, formatMoney, formatShortDate, isSameDay, localDateKey, startOfWeek, sumMovements } from '../lib/format';
 import type { Movement, MovementType, Platform } from '../types';
 
 const ALL_COMPANIES = 'all';
@@ -74,7 +74,7 @@ function companyBadge(platform: Platform) {
 
 export default function TodayPage() {
   const { user } = useAuth();
-  const { data, exchangeRates, addMovement, updateMovement, removeMovement } = useFinance();
+  const { data, exchangeRates, syncStatus, pendingSyncCount, addMovement, updateMovement, removeMovement } = useFinance();
   const { hasBackDismissals } = useBackNavigation();
   const location = useLocation();
   const navigate = useNavigate();
@@ -108,6 +108,7 @@ export default function TodayPage() {
     : todayMovements, [selectedPlatform, todayMovements]);
   const dailySummary = useMemo(() => sumMovements(visibleMovements, data.settings), [visibleMovements, data.settings]);
   const overallSummary = useMemo(() => sumMovements(todayMovements, data.settings), [todayMovements, data.settings]);
+  const accumulatedWorkdays = useMemo(() => countWorkdays(data.movements), [data.movements]);
   const orderedPlatforms = useMemo(() => [...data.settings.platforms].sort((a, b) => Number(Boolean(b.favorite)) - Number(Boolean(a.favorite))), [data.settings.platforms]);
   const platformMovementCounts = useMemo(() => todayMovements.reduce((counts, movement) => {
     counts.set(movement.platformId, (counts.get(movement.platformId) || 0) + 1);
@@ -326,16 +327,16 @@ export default function TodayPage() {
       </div>
       <div className="company-selection-hint company-selection-hint-mobile">Esta selección filtra movimientos y meta. «Registrar en» define la empresa del nuevo movimiento.</div>
     </section>,
-    entry: <QuickMovementEntry settings={data.settings} platformId={entryPlatform?.id || 'particular'} onPlatformChange={changeEntryPlatform} onSave={saveQuickMovement} />,
+    entry: <QuickMovementEntry settings={data.settings} platformId={entryPlatform?.id || 'particular'} movements={data.movements} syncStatus={syncStatus} pendingSyncCount={pendingSyncCount} onPlatformChange={changeEntryPlatform} onSave={saveQuickMovement} />,
     net: <section className="today-net-section" aria-label={selectedPlatform ? `Resumen de ${selectedPlatform.name} de hoy` : 'Resumen de todas las empresas de hoy'}>
       <article className="net-card today-company-summary" style={activeAccentStyle}>
         <div className="net-card-bg-orb" />
         <div className="net-card-top">
           <div>
-            <span className="card-eyebrow light-eyebrow"><span className="card-eyebrow-dot" style={{ backgroundColor: activeColor }} /> GANANCIA LIBRE DE HOY <span className="today-summary-scope">{selectedPlatform?.name || 'TODAS'}</span></span>
+            <span className="card-eyebrow light-eyebrow"><span className="card-eyebrow-dot" style={{ backgroundColor: activeColor }} /> GANANCIA LIBRE REAL DE HOY <span className="today-summary-scope">{selectedPlatform?.name || 'TODAS'}</span></span>
             <div className="net-amount">{formatMoney(dailySummary.net, data.settings.currency)}</div>
             {data.settings.currency === 'USD' && <span className="net-usd-reference">Equivalente local: {formatMoney(dailySummary.net * localExchangeRate, region.currency)} <span>· 1 USD = {formatMoney(localExchangeRate, region.currency)}</span></span>}
-            <span className="net-card-note">{region.flag} {data.settings.currency} <span>·</span> ingresos + propinas − gastos − comisiones{data.settings.wearCostPerKm > 0 ? ' − desgaste' : ''}</span>
+            <span className="net-card-note">{region.flag} {data.settings.currency} <span>·</span> ingresos + propinas − gastos − comisiones{data.settings.wearCostPerKm > 0 ? ' − desgaste' : ''}{dailySummary.maintenanceReserve > 0 ? ' − reserva de mantenimiento' : ''}</span>
           </div>
           <div className="today-company-summary-badge" aria-label={selectedPlatform ? `Color de ${selectedPlatform.name}` : 'Resumen consolidado'} style={{ backgroundColor: selectedPlatform ? `${activeColor}28` : 'rgba(117,104,220,.23)', color: selectedPlatform ? activeColor : '#c9c2ff', borderColor: `${activeColor}58` }}>
             {selectedPlatform ? companyBadge(selectedPlatform) : <Building2 size={22} />}
@@ -346,6 +347,10 @@ export default function TodayPage() {
           <div><span>Registros</span><strong>{visibleMovements.length}</strong></div>
           <div><span>Servicios / viajes</span><strong>{dailySummary.incomeCount}</strong></div>
           <div><span>Distancia</span><strong><Footprints size={14} />{dailySummary.km.toLocaleString('es', { maximumFractionDigits: 1 })} km</strong></div>
+        </div>
+        <div className="today-maintenance-summary">
+          <span>Reserva de mantenimiento <strong>{formatMoney(dailySummary.maintenanceReserve, data.settings.currency)}</strong></span>
+          <span>Jornadas acumuladas <strong>{accumulatedWorkdays}</strong></span>
         </div>
         <div className="today-goal-progress">
           <div className="today-goal-heading"><span><Target size={15} />{selectedPlatform && usesPlatformGoal ? `Meta de ${selectedPlatform.name}` : 'Meta diaria general'}{hasDailyGoal ? ` · ${formatMoney(dailyGoal, data.settings.currency)}` : ''}</span><strong>{hasDailyGoal ? `${displayedGoalProgress}%` : 'Sin meta'}</strong></div>
@@ -369,8 +374,9 @@ export default function TodayPage() {
         <article className="overview-stat"><div className="overview-stat-icon stat-mint"><Banknote size={18} /></div><div><span>Ingreso efectivo</span><strong>{formatMoney(overallSummary.cashIncome, data.settings.currency)}</strong></div></article>
         <article className="overview-stat"><div className="overview-stat-icon stat-indigo"><ArrowDownLeft size={18} /></div><div><span>Ingresos + propina</span><strong>{formatMoney(overallSummary.gross + overallSummary.tips, data.settings.currency)}</strong></div></article>
         <article className="overview-stat"><div className="overview-stat-icon stat-coral"><ArrowUpRight size={18} /></div><div><span>Gastos anotados</span><strong>{formatMoney(overallSummary.expenses, data.settings.currency)}</strong></div></article>
+        <article className="overview-stat"><div className="overview-stat-icon stat-coral"><TrendingUp size={18} /></div><div><span>Reserva mantenimiento</span><strong>{formatMoney(overallSummary.maintenanceReserve, data.settings.currency)}</strong></div></article>
       </div>
-      <div className="today-all-net"><TrendingUp size={16} /><span>Ganancia libre general</span><strong>{formatMoney(overallSummary.net, data.settings.currency)}</strong></div>
+      <div className="today-all-net"><TrendingUp size={16} /><span>Ganancia libre real general</span><strong>{formatMoney(overallSummary.net, data.settings.currency)}</strong></div>
     </section>,
     weekly: <section className="panel today-weekly-panel" style={activeAccentStyle} aria-label={`Rendimiento de la semana calendario desde ${WEEKDAY_LABELS[weekStartsOn]} a ${WEEKDAY_LABELS[(weekStartsOn + 6) % 7]}; ciclo de meta de ${data.settings.weekCycleDays} días`}>
       <div className="panel-heading">
