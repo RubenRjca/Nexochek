@@ -4,11 +4,12 @@ import { useAuth } from './AuthContext';
 import { supabase } from '../lib/supabase';
 import { getReferenceRate } from '../lib/format';
 import { countryDateKey, fetchOfficialExchangeRate, readExchangeRateCache, saveExchangeRateSnapshot, type ExchangeRateCache } from '../lib/exchangeRates';
-import { playConfirmationSound } from '../lib/confirmationSound';
-import type { CountryCode, CurrencyCode, FinanceData, Movement, MovementType, PaymentMethod, ThemeMode, ThemeSkin, UserSettings } from '../types';
+import { isConfirmationSound, playConfirmationSound } from '../lib/confirmationSound';
+import type { CountryCode, CurrencyCode, ConfirmationSoundId, FinanceData, Movement, MovementType, PaymentMethod, ThemeMode, ThemeSkin, UserSettings } from '../types';
 
 const STORAGE_PREFIX = 'nexochek.finance.';
 const PUBLIC_THEME_KEY = 'nexochek.public-theme.v1';
+const CONFIRMATION_SOUND_STORAGE_PREFIX = 'nexochek.confirmation-sound-style.';
 
 function isCurrencyCode(value: unknown): value is CurrencyCode {
   return value === 'VES' || value === 'COP' || value === 'PEN' || value === 'USD';
@@ -41,6 +42,24 @@ function readLegacySoundPreference(userId: string, fallback: boolean) {
     // The preference can still be changed in the current session.
   }
   return fallback;
+}
+
+function readConfirmationSoundPreference(userId: string, fallback: ConfirmationSoundId): ConfirmationSoundId {
+  try {
+    const value = localStorage.getItem(`${CONFIRMATION_SOUND_STORAGE_PREFIX}${userId}`);
+    if (isConfirmationSound(value)) return value;
+  } catch {
+    // The preference remains available from the local finance snapshot.
+  }
+  return fallback;
+}
+
+function saveConfirmationSoundPreference(userId: string, sound: ConfirmationSoundId) {
+  try {
+    localStorage.setItem(`${CONFIRMATION_SOUND_STORAGE_PREFIX}${userId}`, sound);
+  } catch {
+    // The in-memory setting and Supabase copy can still be used.
+  }
 }
 
 function readPublicTheme(): ThemeMode {
@@ -99,6 +118,10 @@ function loadLocal(userId: string, country: CountryCode, demo: boolean): Finance
       const savedCountry = parsed.settings?.country === 'CO' || parsed.settings?.country === 'PE' || parsed.settings?.country === 'VE' ? parsed.settings.country : country;
       const fallback = emptyFinanceData(savedCountry, demo);
       const legacySoundPreference = readLegacySoundPreference(userId, fallback.settings.soundOnRegister);
+      const parsedConfirmationSound = parsed.settings?.confirmationSound;
+      const savedConfirmationSound = isConfirmationSound(parsedConfirmationSound)
+        ? parsedConfirmationSound
+        : fallback.settings.confirmationSound;
       const savedCurrency = isCurrencyCode(parsed.settings?.currency) ? parsed.settings.currency : fallback.settings.currency;
       const savedCycleDaysValue = Number(parsed.settings?.weekCycleDays);
       const dailyGoal = normalizeGoalAmount(parsed.settings?.dailyGoal, fallback.settings.dailyGoal);
@@ -145,6 +168,7 @@ function loadLocal(userId: string, country: CountryCode, demo: boolean): Finance
           weekCycleDays,
           platforms: platformsForCountry(savedCountry, savedPlatforms),
           soundOnRegister: typeof parsed.settings?.soundOnRegister === 'boolean' ? parsed.settings.soundOnRegister : legacySoundPreference,
+          confirmationSound: readConfirmationSoundPreference(userId, savedConfirmationSound),
           dailyPhrasesEnabled: typeof parsed.settings?.dailyPhrasesEnabled === 'boolean' ? parsed.settings.dailyPhrasesEnabled : fallback.settings.dailyPhrasesEnabled,
         },
         movements,
@@ -160,6 +184,7 @@ function loadLocal(userId: string, country: CountryCode, demo: boolean): Finance
   const fresh = emptyFinanceData(country, demo);
   fresh.theme = readPublicTheme();
   fresh.settings.soundOnRegister = readLegacySoundPreference(userId, fresh.settings.soundOnRegister);
+  fresh.settings.confirmationSound = readConfirmationSoundPreference(userId, fresh.settings.confirmationSound);
   return fresh;
 }
 
@@ -309,6 +334,9 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       ]);
       if (cancelled) return;
       const hasRemoteSettings = Boolean(settingsResult.data && !settingsResult.error);
+      if (hasRemoteSettings && isConfirmationSound(settingsResult.data.confirmation_sound)) {
+        saveConfirmationSoundPreference(user.id, settingsResult.data.confirmation_sound);
+      }
       let pendingOAuthCountry: UserSettings['country'] | undefined;
       try {
         const savedCountry = sessionStorage.getItem('nexochek.google-oauth-country');
@@ -353,6 +381,8 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
             platforms: platformsForCountry(remoteCountry, Array.isArray(row.platforms) ? row.platforms as UserSettings['platforms'] : current.settings.platforms),
             reminder: String(row.reminder || ''),
             reminderDate: String(row.reminder_date || ''),
+            soundOnRegister: typeof row.sound_on_register === 'boolean' ? row.sound_on_register : current.settings.soundOnRegister,
+            confirmationSound: isConfirmationSound(row.confirmation_sound) ? row.confirmation_sound : current.settings.confirmationSound,
           };
         }
         const goalRows = !pendingOAuthCountry && !hasRemoteSettings && !goalsResult.error && Array.isArray(goalsResult.data)
@@ -432,6 +462,8 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
           platforms: settings.platforms,
           reminder: settings.reminder,
           reminder_date: settings.reminderDate || null,
+          sound_on_register: settings.soundOnRegister,
+          confirmation_sound: settings.confirmationSound,
           theme: data.theme,
         }, { onConflict: 'user_id' }),
         client.from('goals').upsert([
@@ -484,6 +516,9 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   }, [data.movements, data.pendingSyncIds, data.pendingDeleteIds, online, remoteReadyId, syncPulse, user?.id, user?.isDemo, sessionStatus, isConfigured]);
 
   const updateSettings = useCallback((patch: Partial<UserSettings>) => {
+    if (user?.id && isConfirmationSound(patch.confirmationSound)) {
+      saveConfirmationSoundPreference(user.id, patch.confirmationSound);
+    }
     setData((current) => {
       const cycleDays = isWeekCycleDays(patch.weekCycleDays) ? patch.weekCycleDays : current.settings.weekCycleDays;
       const settings = { ...current.settings, ...patch, weekCycleDays: cycleDays };
@@ -504,7 +539,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       }
       return { ...current, settings };
     });
-  }, []);
+  }, [user?.id]);
 
   const setTheme = useCallback((theme: ThemeMode) => {
     setData((current) => ({ ...current, theme }));
@@ -546,9 +581,9 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       pendingSyncIds: shouldSync ? [...new Set([...current.pendingSyncIds, id])] : current.pendingSyncIds,
     }));
     setMovementRegistrationPulse((pulse) => pulse + 1);
-    if (data.settings.soundOnRegister) playConfirmationSound();
+    if (data.settings.soundOnRegister) playConfirmationSound(data.settings.confirmationSound);
     return movement;
-  }, [data.settings.platforms, data.settings.currency, data.settings.exchangeRate, data.settings.soundOnRegister, user]);
+  }, [data.settings.platforms, data.settings.currency, data.settings.exchangeRate, data.settings.soundOnRegister, data.settings.confirmationSound, user]);
 
   const updateMovement = useCallback((id: string, input: MovementInput) => {
     const shouldSync = Boolean(user && !user.isDemo && supabase);

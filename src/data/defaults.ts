@@ -102,6 +102,7 @@ export const DEFAULT_SETTINGS: UserSettings = {
   reminder: '',
   reminderDate: '',
   soundOnRegister: true,
+  confirmationSound: 'default',
   dailyPhrasesEnabled: false,
 };
 
