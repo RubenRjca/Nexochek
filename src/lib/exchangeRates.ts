@@ -190,10 +190,28 @@ async function fetchPeruvianRate(checkedOn: string, signal: AbortSignal) {
   } satisfies ExchangeRateSnapshot;
 }
 
-export async function fetchOfficialExchangeRate(country: CountryCode, checkedOn: string, signal: AbortSignal) {
+export async function fetchOfficialExchangeRateFromSources(country: CountryCode, checkedOn: string, signal: AbortSignal) {
   if (!isCountryCode(country)) throw new Error('El país no tiene una fuente de tasa configurada.');
   if (!isDateKey(checkedOn)) throw new Error('La fecha de consulta no es válida.');
   if (country === 'VE') return fetchVenezuelanRate(checkedOn, signal);
   if (country === 'CO') return fetchColombianRate(checkedOn, signal);
   return fetchPeruvianRate(checkedOn, signal);
+}
+
+export async function fetchOfficialExchangeRate(country: CountryCode, checkedOn: string, signal: AbortSignal) {
+  if (!isCountryCode(country)) throw new Error('El país no tiene una fuente de tasa configurada.');
+  if (!isDateKey(checkedOn)) throw new Error('La fecha de consulta no es válida.');
+  if (import.meta.env.DEV) return fetchOfficialExchangeRateFromSources(country, checkedOn, signal);
+  const query = new URLSearchParams({ country, date: checkedOn });
+  const payload = await fetchJson(`/api/exchange-rate?${query.toString()}`, signal);
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    throw new Error('El servicio de tasa devolvió una respuesta no válida.');
+  }
+  const row = payload as Record<string, unknown>;
+  if (row.checkedOn !== checkedOn || typeof row.source !== 'string') {
+    throw new Error('El servicio de tasa devolvió una respuesta no válida.');
+  }
+  const snapshot = makeSnapshot(row.rate, row.date, checkedOn, row.source);
+  if (!snapshot) throw new Error('El servicio de tasa devolvió una tasa oficial no válida.');
+  return snapshot;
 }
