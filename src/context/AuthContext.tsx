@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import type { AppUser, CountryCode, CurrencyCode } from '../types';
-import { getDeviceId } from '../lib/deviceId';
+import { DEVICE_TRIAL_CONSENT_VERSION, getDeviceIdentityHashes, clearPendingDeviceTrialConsent, hasDeviceTrialConsentForUser, hasPendingDeviceTrialConsent, recordDeviceTrialConsentForUser } from '../lib/deviceFingerprint';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 
 const SESSION_KEY = 'nexochek.local-session';
@@ -50,6 +50,8 @@ interface AuthContextValue {
   trial: DeviceTrial | null;
   trialLoading: boolean;
   trialError: string | null;
+  trialConsentRequired: boolean;
+  acceptDeviceTrialConsent: () => void;
   refreshTrial: () => void;
   signIn: (identifier: string, password: string, captchaToken?: string) => Promise<AuthResult>;
   signInWithGoogle: (country?: CountryCode) => Promise<AuthResult>;
@@ -152,7 +154,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [trial, setTrial] = useState<DeviceTrial | null>(null);
   const [trialLoading, setTrialLoading] = useState(false);
   const [trialError, setTrialError] = useState<string | null>(null);
+  const [trialConsentRequired, setTrialConsentRequired] = useState(false);
   const [trialRefresh, setTrialRefresh] = useState(0);
+  const trialConsentUserIdsRef = useRef(new Set<string>());
   const activeSessionIdRef = useRef<string | null>(null);
   const activationRequestsRef = useRef(new Map<string, Promise<SessionActivationResult>>());
   const replacementRedirectRef = useRef(false);
@@ -337,24 +341,50 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setTrial(null);
       setTrialLoading(false);
       setTrialError(null);
+      setTrialConsentRequired(false);
       return;
     }
     if (sessionStatus !== 'active') {
       setTrial(null);
       setTrialLoading(false);
       setTrialError(sessionStatus === 'error' ? SESSION_VALIDATION_ERROR : null);
+      setTrialConsentRequired(false);
       return;
     }
+
+    let consented = trialConsentUserIdsRef.current.has(currentUser.id) || hasDeviceTrialConsentForUser(currentUser.id);
+    if (!consented && hasPendingDeviceTrialConsent(currentUser.email)) {
+      recordDeviceTrialConsentForUser(currentUser.id);
+      clearPendingDeviceTrialConsent();
+      trialConsentUserIdsRef.current.add(currentUser.id);
+      consented = true;
+    }
+    if (!consented) {
+      setTrial(null);
+      setTrialLoading(false);
+      setTrialError(null);
+      setTrialConsentRequired(true);
+      return;
+    }
+
+    setTrialConsentRequired(false);
     let active = true;
     setTrial(null);
     setTrialLoading(true);
     setTrialError(null);
     const claimTrial = async () => {
       try {
-        const { data, error } = await client.rpc('nexochek_claim_device_trial', { p_device_id: getDeviceId() });
+        const identity = await getDeviceIdentityHashes();
+        if (!active) return;
+        const { data, error } = await client.rpc('nexochek_claim_device_trial_with_hash', {
+          p_device_id: identity.deviceId,
+          p_device_hash: identity.deviceHash,
+          p_device_match_hash: identity.deviceMatchHash,
+          p_consent_version: DEVICE_TRIAL_CONSENT_VERSION,
+        });
         if (!active) return;
         if (error) {
-          setTrialError('No pudimos verificar el periodo de prueba con el servidor.');
+          setTrialError('No pudimos verificar el periodo de prueba con el servidor. Revisa tu conexión o inténtalo más tarde.');
           setTrialLoading(false);
           return;
         }
@@ -368,19 +398,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setTrialLoading(false);
       } catch {
         if (!active) return;
-        setTrialError('No pudimos conectar con el servicio de prueba. Revisa tu conexión e inténtalo de nuevo.');
+        setTrialError('No pudimos generar una señal segura para administrar la prueba. Revisa tu conexión e inténtalo de nuevo.');
         setTrialLoading(false);
       }
     };
     void claimTrial();
     return () => { active = false; };
-  }, [user?.id, user?.isDemo, sessionStatus, trialRefresh]);
+  }, [user?.id, user?.email, user?.isDemo, sessionStatus, trialRefresh]);
 
   useEffect(() => {
     if ((trial?.status !== 'active' && trial?.status !== 'paid') || !trial.expiresAt) return;
     const timer = window.setTimeout(() => setTrialRefresh((refresh) => refresh + 1), Math.min(Math.max(0, new Date(trial.expiresAt!).getTime() - Date.now() + 1_000), 2_147_000_000));
     return () => window.clearTimeout(timer);
   }, [trial?.status, trial?.expiresAt]);
+
+  const acceptDeviceTrialConsent = useCallback(() => {
+    const currentUser = user;
+    if (!currentUser || currentUser.isDemo) return;
+    trialConsentUserIdsRef.current.add(currentUser.id);
+    recordDeviceTrialConsentForUser(currentUser.id);
+    clearPendingDeviceTrialConsent();
+    setTrialConsentRequired(false);
+    setTrialError(null);
+    setTrialLoading(true);
+    setTrialRefresh((refresh) => refresh + 1);
+  }, [user?.id, user?.isDemo]);
 
   const refreshTrial = useCallback(() => {
     setTrialError(null);
@@ -425,7 +467,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const client = supabase;
     if (!client) return { error: 'El acceso con Google de Nexochek no está disponible ahora. Intenta con tu correo.' };
     try {
-      getDeviceId();
       try {
         if (country && isCountryCode(country)) sessionStorage.setItem(GOOGLE_COUNTRY_KEY, country);
         else sessionStorage.removeItem(GOOGLE_COUNTRY_KEY);
@@ -447,7 +488,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signUp = async ({ name, identifier, password, country, referralCode, captchaToken }: { name: string; identifier: string; password: string; country: CountryCode; referralCode?: string; captchaToken?: string }): Promise<AuthResult> => {
     const normalized = identifier.trim();
     if (!name.trim() || !normalized.includes('@') || password.length < 8) return { error: 'Ingresa tu correo electrónico y una contraseña de al menos 8 caracteres.' };
-    getDeviceId();
     const client = supabase;
     if (client) {
       const { data, error } = await client.auth.signUp({
@@ -550,6 +590,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     trial,
     trialLoading,
     trialError,
+    trialConsentRequired,
+    acceptDeviceTrialConsent,
     refreshTrial,
     signIn,
     signInWithGoogle,

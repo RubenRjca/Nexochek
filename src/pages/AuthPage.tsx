@@ -3,6 +3,8 @@ import { ArrowLeft, ArrowRight, AtSign, Eye, EyeOff, LockKeyhole, Mail, MessageC
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Brand } from '../components/Brand';
 import { useAuth } from '../context/AuthContext';
+import { usePwa } from '../context/PwaContext';
+import { clearPendingDeviceTrialConsent, recordPendingDeviceTrialConsent } from '../lib/deviceFingerprint';
 import { COUNTRIES } from '../data/defaults';
 import { detectCountry } from '../lib/countryDetection';
 import type { CountryCode } from '../types';
@@ -12,6 +14,7 @@ const turnstileSiteKey = import.meta.env.VITE_TURNSTILE_SITE_KEY?.trim() || '';
 export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const isRegister = mode === 'register';
   const { signIn, signInWithGoogle, signUp, enterDemo, isConfigured } = useAuth();
+  const { isStandalone } = usePwa();
   const navigate = useNavigate();
   const location = useLocation();
   useEffect(() => {
@@ -27,6 +30,7 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const countryTouched = useRef(false);
   const [captchaToken, setCaptchaToken] = useState('');
   const [captchaError, setCaptchaError] = useState('');
+  const [deviceTrialConsent, setDeviceTrialConsent] = useState(false);
   const captchaContainer = useRef<HTMLDivElement>(null);
   const captchaWidgetId = useRef<string | undefined>(undefined);
   const [referralCode, setReferralCode] = useState(() => new URLSearchParams(location.search).get('ref')?.trim().toUpperCase() || '');
@@ -95,10 +99,15 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
+    if (isConfigured && !deviceTrialConsent) {
+      setError('Acepta el aviso de privacidad sobre la prueba por instalación para continuar.');
+      return;
+    }
     if (isConfigured && turnstileSiteKey && !captchaToken) {
       setError(captchaError || 'Completa la verificación anti-bots para continuar.');
       return;
     }
+    if (isConfigured) recordPendingDeviceTrialConsent(identifier);
     setBusy(true); setError(''); setMessage('');
     let result: Awaited<ReturnType<typeof signIn>>;
     try {
@@ -106,6 +115,7 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
         ? await signUp({ name, identifier, password, country, referralCode, captchaToken: captchaToken || undefined })
         : await signIn(identifier, password, captchaToken || undefined);
     } catch {
+      if (isConfigured) clearPendingDeviceTrialConsent();
       setBusy(false);
       setError('No pudimos conectar con el servicio de acceso. Revisa tu conexión e inténtalo de nuevo.');
       setCaptchaToken('');
@@ -114,6 +124,7 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
     }
     setBusy(false);
     if (result.error) {
+      if (isConfigured) clearPendingDeviceTrialConsent();
       setError(result.error);
       setCaptchaToken('');
       if (captchaWidgetId.current) window.turnstile?.reset(captchaWidgetId.current);
@@ -124,14 +135,24 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
       return;
     }
     setMessage(result.message || 'Listo.');
-    window.setTimeout(() => navigate(isRegister ? '/bienvenida' : next, isRegister ? { state: { name: name.trim() } } : undefined), 260);
+    const destination = isRegister ? (isStandalone ? '/app' : '/bienvenida') : next;
+    const navigationState = isRegister && !isStandalone ? { state: { name: name.trim() } } : undefined;
+    window.setTimeout(() => navigate(destination, navigationState), 260);
   };
 
   const continueWithGoogle = async () => {
+    if (isConfigured && !deviceTrialConsent) {
+      setError('Acepta el aviso de privacidad sobre la prueba por instalación para continuar.');
+      return;
+    }
+    if (isConfigured) recordPendingDeviceTrialConsent(identifier);
     setBusy(true); setError(''); setMessage('');
     const result = await signInWithGoogle(isRegister ? country : undefined);
     setBusy(false);
-    if (result.error) setError(result.error);
+    if (result.error) {
+      if (isConfigured) clearPendingDeviceTrialConsent();
+      setError(result.error);
+    }
   };
 
   const demo = () => { enterDemo(); navigate('/app'); };
@@ -142,6 +163,7 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
           <div className="field-group"><div className="label-row"><label htmlFor="auth-password">Contraseña</label>{!isRegister && <button className="text-link-button" type="button" onClick={() => setMessage('El restablecimiento automático aún no está disponible. Contacta al equipo de Nexochek para recuperar el acceso.')}>¿La olvidaste?</button>}</div><div className="auth-input-wrap"><LockKeyhole size={16} /><input id="auth-password" type={showPassword ? 'text' : 'password'} autoComplete={isRegister ? 'new-password' : 'current-password'} placeholder={isRegister ? 'Al menos 8 caracteres' : 'Tu contraseña'} value={password} onChange={(event) => setPassword(event.target.value)} minLength={isRegister ? 8 : undefined} required /><button type="button" className="password-toggle" aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'} onClick={() => setShowPassword((value) => !value)}>{showPassword ? <EyeOff size={16} /> : <Eye size={16} />}</button></div></div>
           {isRegister && <div className="field-group"><label htmlFor="auth-country">País y moneda de trabajo</label><select id="auth-country" value={country} onChange={(event) => { countryTouched.current = true; setCountrySource('manual'); setCountry(event.target.value as CountryCode); }}>{(Object.entries(COUNTRIES) as [CountryCode, typeof COUNTRIES['VE']][]).map(([code, details]) => <option key={code} value={code}>{details.flag} {details.label} · {details.currency}</option>)}</select><span className="field-hint">{countrySource === 'manual' ? 'Selección editable. No usamos GPS.' : countrySource === 'timezone-disambiguated' ? 'Sugerencia de red y zona horaria; no usamos GPS. Puedes cambiarla.' : countrySource === 'vercel' ? 'Sugerencia por región de conexión; puedes cambiarla. No usamos GPS.' : countrySource === 'timezone' ? 'Sugerencia por zona horaria del dispositivo; puedes cambiarla. No usamos GPS.' : 'Sin GPS: sugerencia de país opcional, siempre editable.'}</span></div>}
           {isRegister && <div className="field-group"><label htmlFor="auth-referral">Código de invitación <span className="optional-label">opcional</span></label><div className="auth-input-wrap"><Sparkles size={16} /><input id="auth-referral" type="text" autoComplete="off" maxLength={17} placeholder="NEXO-123ABC" value={referralCode} onChange={(event) => setReferralCode(event.target.value.toUpperCase())} /></div><span className="field-hint">Si alguien te invitó, sus días de regalo quedan asociados a tu cuenta.</span></div>}
+          {isConfigured && <label className="device-trial-consent-field"><input type="checkbox" checked={deviceTrialConsent} onChange={(event) => setDeviceTrialConsent(event.target.checked)} required /><span>Para administrar los 30 días, Nexochek guarda un ID aleatorio en este navegador y calcula un hash local de señales generales (familia del navegador y sistema, pantalla, idioma y zona horaria). El servidor recibe el UUID y los hashes, no esos valores en claro. Es probabilístico, no identifica hardware y puede cambiar al borrar datos o modificar ajustes. No usamos GPS. <Link to="/privacidad">Más información</Link></span></label>}
           {isConfigured && turnstileSiteKey && <div className="auth-turnstile-wrap"><div className="auth-turnstile" ref={captchaContainer} /><span>Verificación anti-bots protegida por Cloudflare Turnstile.</span></div>}
           {captchaError && <div className="auth-feedback error-feedback" role="alert">{captchaError}</div>}
           {error && <div className="auth-feedback error-feedback" role="alert">{error}</div>}{message && <div className="auth-feedback success-feedback" role="status">{message}</div>}

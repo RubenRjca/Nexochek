@@ -44,24 +44,23 @@ export default function AnalyticsPage() {
     };
   }).filter((platform) => platform.count).sort((a, b) => b.net - a.net), [data.settings, rows]);
   const maxNet = Math.max(1, ...week.map((day) => Math.abs(day.net)));
-  const incomeByDay = useMemo(() => {
-    const days = new Map<string, typeof recentIncome>();
-    recentIncome.forEach((movement) => {
+  const recentMovementsByDay = useMemo(() => {
+    const days = new Map<string, typeof recentWeek>();
+    recentWeek.forEach((movement) => {
       const key = localDateKey(movement.createdAt);
       const dayRows = days.get(key);
       if (dayRows) dayRows.push(movement);
       else days.set(key, [movement]);
     });
     return days;
-  }, [recentIncome]);
-  const totalLoggedHours = useMemo(() => Array.from(incomeByDay.values()).reduce((hours, dayRows) => {
+  }, [recentWeek]);
+  const totalEstimatedHours = useMemo(() => Array.from(recentMovementsByDay.values()).reduce((hours, dayRows) => {
     const times = dayRows.map((movement) => new Date(movement.createdAt).getTime());
     const span = times.length > 1 ? (Math.max(...times) - Math.min(...times)) / 3_600_000 : 1;
     return hours + Math.max(1, span);
-  }, 0), [incomeByDay]);
-  const revenuePerHour = useMemo(() => totalLoggedHours
-    ? recentIncome.reduce((sum, movement) => sum + movementAmountInSettings(movement, movement.amount + movement.tip, data.settings), 0) / totalLoggedHours
-    : 0, [recentIncome, totalLoggedHours, data.settings]);
+  }, 0), [recentMovementsByDay]);
+  const recentNet = useMemo(() => sumMovements(recentWeek, data.settings).net, [recentWeek, data.settings]);
+  const netProfitPerHour = totalEstimatedHours ? recentNet / totalEstimatedHours : 0;
 
   return <>
     <div className="page-heading"><div><div className="date-overline"><span className="date-pulse" />LECTURA DE TU ACTIVIDAD</div><h1>Lo que dicen <span>tus datos.</span></h1><p>Una mirada simple a cómo rinde tu esfuerzo.</p></div><div className="analytics-period-pill"><Activity size={15} /> Resumen de tu actividad</div></div>
@@ -70,7 +69,7 @@ export default function AnalyticsPage() {
       <article className="analytics-metric"><div className="analytics-metric-icon analytics-blue"><ArrowDownLeft size={17} /></div><span>Promedio por servicio</span><strong>{formatMoney(perTrip, data.settings.currency)}</strong><small>En los últimos 7 días</small></article>
       <article className="analytics-metric"><div className="analytics-metric-icon analytics-green"><Footprints size={17} /></div><span>Ingreso por km</span><strong>{formatMoney(summary.km ? (summary.gross + summary.tips) / summary.km : 0, data.settings.currency)}<small>/ km</small></strong><small>Ingresos + propina · todo el periodo</small></article>
       <article className="analytics-metric"><div className="analytics-metric-icon analytics-orange"><BadgePercent size={17} /></div><span>Comisiones anotadas</span><strong>{formatMoney(totalCommission, data.settings.currency)}</strong><small>Comisión registrada en cada movimiento</small></article>
-      <article className="analytics-metric"><div className="analytics-metric-icon analytics-purple"><Clock3 size={17} /></div><span>Ingreso estimado por hora</span><strong>{formatMoney(revenuePerHour, data.settings.currency)}</strong><small>Últimos 7 días · según horarios registrados</small></article>
+      <article className="analytics-metric"><div className="analytics-metric-icon analytics-purple"><Clock3 size={17} /></div><span>Ganancia neta estimada por hora</span><strong>{formatMoney(netProfitPerHour, data.settings.currency)}</strong><small>Últimos 7 días · neto de gastos, comisiones y desgaste; horas estimadas</small></article>
     </div>
 
     <div className="dashboard-grid analytics-grid">

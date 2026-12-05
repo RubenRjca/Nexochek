@@ -1332,3 +1332,45 @@ body,
 .exchange-rate-reset { display: inline-flex; min-height: 23px; align-items: center; gap: 5px; margin-top: 6px; padding: 3px 4px; color: var(--accent); border: 0; border-radius: 6px; background: transparent; font-size: 8px; font-weight: 700; cursor: pointer; }
 .exchange-rate-reset:hover { background: var(--accent-weak); }
 .exchange-rate-reset:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 38%, transparent); outline-offset: 2px; }
+
+/* Standalone-only workspace entry and explicit device-trial consent. */
+.pwa-workspace-gate, .device-trial-consent-page { display: flex; min-height: 100vh; min-height: 100dvh; flex-direction: column; padding: 18px clamp(14px, 4vw, 52px); color: var(--text); background: radial-gradient(ellipse at 78% 18%, rgba(104,91,219,.12), transparent 42%), var(--page); }
+.pwa-workspace-header { display: flex; width: min(1160px, 100%); align-items: center; justify-content: space-between; gap: 15px; margin: 0 auto; }
+.pwa-workspace-back { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 9px; font-weight: 650; text-decoration: none; }
+.pwa-workspace-back:hover, .pwa-workspace-login:hover { color: var(--accent); }
+.pwa-workspace-card, .device-trial-consent-card { display: flex; width: min(100%, 620px); flex-direction: column; align-items: center; margin: auto; padding: clamp(24px, 5vw, 44px); border: 1px solid var(--line); border-radius: 22px; background: var(--surface); box-shadow: 0 22px 70px rgba(14,22,39,.14); text-align: center; }
+.pwa-workspace-icon, .device-trial-consent-icon { display: grid; width: 58px; height: 58px; place-items: center; margin-bottom: 18px; color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 24%, transparent); border-radius: 18px; background: var(--accent-weak); }
+.pwa-workspace-card h1, .device-trial-consent-card h1 { margin: 12px 0 10px; color: var(--text); font-size: clamp(24px, 5vw, 36px); font-weight: 720; letter-spacing: -.055em; line-height: 1.1; }
+.pwa-workspace-lead, .device-trial-consent-card > p { max-width: 510px; margin: 0; color: var(--muted-strong); font-size: 10px; line-height: 1.75; }
+.pwa-workspace-notice { display: flex; width: min(100%, 500px); align-items: flex-start; gap: 9px; margin: 18px 0; padding: 12px; color: var(--muted-strong); border: 1px solid var(--line); border-radius: 11px; background: var(--surface-soft); font-size: 9px; line-height: 1.6; text-align: left; }
+.pwa-workspace-notice svg { flex: 0 0 auto; color: var(--accent); }
+.pwa-workspace-card > .button { min-height: 47px; font-size: 10px; }
+.pwa-workspace-login { display: inline-flex; align-items: center; gap: 6px; margin-top: 14px; color: var(--accent); font-size: 9px; font-weight: 700; text-decoration: none; }
+.pwa-workspace-foot { display: flex; max-width: 470px; align-items: center; justify-content: center; gap: 6px; margin: 17px 0 0; color: var(--muted); font-size: 8px; line-height: 1.5; }
+.pwa-workspace-foot svg { flex: 0 0 auto; color: #48a582; }
+.pwa-workspace-footer { width: min(1160px, 100%); margin: 16px auto 0; color: var(--muted); font-size: 8px; text-align: center; }
+.device-trial-consent-card { align-items: flex-start; text-align: left; }
+.device-trial-consent-card > .eyebrow, .device-trial-consent-card > h1 { align-self: center; text-align: center; }
+.device-trial-consent-card > p + p { margin-top: 10px; }
+.device-trial-consent-card > .button { min-height: 46px; margin-top: 13px; font-size: 9px; }
+.device-trial-consent-icon { align-self: center; margin-bottom: 15px; }
+.device-trial-consent-check { display: flex; align-items: flex-start; gap: 9px; margin: 19px 0 5px; padding: 11px 12px; color: var(--muted-strong); border: 1px solid var(--line); border-radius: 10px; background: var(--surface-soft); font-size: 9px; line-height: 1.55; cursor: pointer; }
+.device-trial-consent-check input { width: 16px; height: 16px; flex: 0 0 auto; margin: 1px 0 0; accent-color: var(--accent); }
+.device-trial-consent-privacy { display: inline-flex; align-items: center; gap: 5px; align-self: center; margin-top: 16px; color: var(--muted); font-size: 8px; text-decoration: none; }
+.device-trial-consent-privacy:hover { color: var(--accent); }
+.device-trial-consent-field { display: flex; align-items: flex-start; gap: 9px; margin: 1px 0 5px; padding: 10px; color: var(--muted-strong); border: 1px solid var(--line); border-radius: 9px; background: var(--surface-soft); cursor: pointer; }
+.device-trial-consent-field input { width: 15px; height: 15px; flex: 0 0 auto; margin: 2px 0 0; accent-color: var(--accent); }
+.device-trial-consent-field span { color: var(--muted-strong); font-size: 9px; line-height: 1.55; }
+.device-trial-consent-field a { color: var(--accent); font-weight: 700; }
+.device-trial-consent-field:focus-within, .device-trial-consent-check:focus-within { outline: 2px solid color-mix(in srgb, var(--accent) 40%, transparent); outline-offset: 2px; }
+.backup-export-actions { display: grid; gap: 8px; }
+.backup-export-actions .button { min-height: 36px; }
+
+@media (max-width: 560px) {
+  .pwa-workspace-gate, .device-trial-consent-page { padding: 13px; }
+  .pwa-workspace-card, .device-trial-consent-card { margin-block: 20px; padding: 25px 18px 22px; border-radius: 17px; }
+  .pwa-workspace-card h1, .device-trial-consent-card h1 { font-size: clamp(24px, 8vw, 32px); }
+  .pwa-workspace-lead, .device-trial-consent-card > p { font-size: 9px; }
+  .pwa-workspace-foot { align-items: flex-start; text-align: left; }
+  .device-trial-consent-check { font-size: 8px; }
+}

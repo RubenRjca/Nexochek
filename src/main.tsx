@@ -3,7 +3,6 @@ import ReactDOM from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import App from './App';
 import { AuthProvider } from './context/AuthContext';
-import { FinanceProvider } from './context/FinanceContext';
 import { PwaProvider } from './context/PwaContext';
 import { BackButtonProvider } from './context/BackButtonContext';
 import './styles.css';
@@ -13,15 +12,19 @@ import './skins.css';
 import './dashboard-reorder.css';
 import './daily-phrase-capsule.css';
 
+try {
+  document.documentElement.dataset.theme = localStorage.getItem('nexochek.public-theme.v1') === 'light' ? 'light' : 'dark';
+} catch {
+  document.documentElement.dataset.theme = 'dark';
+}
+
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <PwaProvider>
       <BrowserRouter>
         <BackButtonProvider>
           <AuthProvider>
-            <FinanceProvider>
-              <App />
-            </FinanceProvider>
+            <App />
           </AuthProvider>
         </BackButtonProvider>
       </BrowserRouter>

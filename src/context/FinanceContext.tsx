@@ -75,6 +75,7 @@ interface FinanceContextValue {
   updateMovement: (id: string, input: MovementInput) => void;
   removeMovement: (id: string) => void;
   exportBackup: () => void;
+  exportCsv: () => void;
   resetDemo: () => void;
 }
 
@@ -82,6 +83,12 @@ const FinanceContext = createContext<FinanceContextValue | undefined>(undefined)
 
 function storageKey(userId?: string) {
   return `${STORAGE_PREFIX}${userId || 'anonymous'}`;
+}
+
+function csvCell(value: unknown) {
+  const raw = String(value ?? '');
+  const safe = /^[\u0000-\u0020]*[=+\-@]/.test(raw) ? `'${raw}` : raw;
+  return `"${safe.replace(/"/g, '""')}"`;
 }
 
 function loadLocal(userId: string, country: CountryCode, demo: boolean): FinanceData {
@@ -151,6 +158,7 @@ function loadLocal(userId: string, country: CountryCode, demo: boolean): Finance
     // Start with a fresh local workspace when cached data cannot be read.
   }
   const fresh = emptyFinanceData(country, demo);
+  fresh.theme = readPublicTheme();
   fresh.settings.soundOnRegister = readLegacySoundPreference(userId, fresh.settings.soundOnRegister);
   return fresh;
 }
@@ -590,6 +598,35 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
   }, [data, user?.name]);
 
+  const exportCsv = useCallback(() => {
+    const headers = ['id', 'tipo', 'fecha_hora', 'monto', 'propina', 'moneda', 'tasa_referencia', 'canal_id', 'canal', 'comision_pct', 'kilometros', 'medio_pago', 'categoria', 'nota'];
+    const platformNames = new Map(data.settings.platforms.map((platform) => [platform.id, platform.name]));
+    const rows = data.movements.map((movement) => [
+      movement.id,
+      movement.type === 'income' ? 'ingreso' : 'gasto',
+      movement.createdAt,
+      movement.amount,
+      movement.tip,
+      movement.currency,
+      movement.exchangeRate,
+      movement.platformId,
+      platformNames.get(movement.platformId) || movement.platformId,
+      movement.commissionRate ?? data.settings.platforms.find((platform) => platform.id === movement.platformId)?.commission ?? 0,
+      movement.km ?? '',
+      movement.paymentMethod,
+      movement.category || '',
+      movement.note || '',
+    ]);
+    const csv = [headers, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n');
+    const blob = new Blob(['\ufeff', csv], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = `nexochek-movimientos-${new Date().toISOString().slice(0, 10)}.csv`;
+    anchor.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
+  }, [data.movements, data.settings.platforms]);
+
   const resetDemo = useCallback(() => {
     const fresh = emptyFinanceData(user?.country || 'VE', true);
     fresh.movements = makeSampleMovements(fresh.settings.country);
@@ -598,7 +635,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   }, [user?.country]);
 
   const visibleData = useMemo(() => user && dataOwnerId !== user.id ? emptyFinanceData(user.country, Boolean(user.isDemo)) : data, [data, dataOwnerId, user?.id, user?.country, user?.isDemo]);
-  const value = useMemo(() => ({ data: visibleData, exchangeRates, updateSettings, setTheme, setSkin, toggleTheme, movementRegistrationPulse, addMovement, updateMovement, removeMovement, exportBackup, resetDemo }), [visibleData, exchangeRates, updateSettings, setTheme, setSkin, toggleTheme, movementRegistrationPulse, addMovement, updateMovement, removeMovement, exportBackup, resetDemo]);
+  const value = useMemo(() => ({ data: visibleData, exchangeRates, updateSettings, setTheme, setSkin, toggleTheme, movementRegistrationPulse, addMovement, updateMovement, removeMovement, exportBackup, exportCsv, resetDemo }), [visibleData, exchangeRates, updateSettings, setTheme, setSkin, toggleTheme, movementRegistrationPulse, addMovement, updateMovement, removeMovement, exportBackup, exportCsv, resetDemo]);
   return <FinanceContext.Provider value={value}>{children}</FinanceContext.Provider>;
 }
 
@@ -606,4 +643,8 @@ export function useFinance() {
   const context = useContext(FinanceContext);
   if (!context) throw new Error('useFinance debe utilizarse dentro de FinanceProvider');
   return context;
+}
+
+export function useOptionalFinance() {
+  return useContext(FinanceContext);
 }

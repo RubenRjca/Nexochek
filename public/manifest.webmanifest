@@ -1,6 +1,12 @@
 {
   "id": "/app",
   "name": "Nexochek · Tu centro financiero en la calle",
+  "related_applications": [
+    {
+      "platform": "webapp",
+      "url": "https://nexochek.vercel.app/manifest.webmanifest"
+    }
+  ],
   "short_name": "Nexochek",
   "description": "Registra tu jornada y conoce tu ganancia libre real.",
   "lang": "es",
