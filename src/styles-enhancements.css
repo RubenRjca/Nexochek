@@ -1562,6 +1562,26 @@ body,
 .referral-bonus-note > span { line-height: 1.6; }
 .referral-bonus-note strong { color: var(--muted-strong); }
 
+/* Weekly goal amounts stay visually distinct and readable in both app themes. */
+.weekly-goal-card { --weekly-goal-remaining-color: #a45112; --weekly-goal-accumulated-color: #147654; --weekly-goal-target-color: #5143b8; }
+:root[data-theme="dark"] .weekly-goal-card { --weekly-goal-remaining-color: #ffca80; --weekly-goal-accumulated-color: #70ddb7; --weekly-goal-target-color: #b8aeff; }
+.weekly-goal-copy > strong { font-size: 14px; font-weight: 760; line-height: 1.25; }
+.weekly-goal-copy > span:last-child { color: var(--muted-strong); font-size: 11px; line-height: 1.5; }
+.weekly-goal-remaining { color: var(--weekly-goal-remaining-color); font-size: clamp(14px, 1.25vw, 16px); font-weight: 850; letter-spacing: -.02em; }
+.weekly-goal-meter > div:first-child { flex-wrap: wrap; gap: 4px 10px; }
+.weekly-goal-meter > div:first-child > strong.weekly-goal-accumulated { color: var(--weekly-goal-accumulated-color); font-size: clamp(19px, 2vw, 25px); font-weight: 850; line-height: 1.1; letter-spacing: -.045em; }
+.weekly-goal-meter > div:first-child > span { min-width: 0; flex: 0 1 auto; color: var(--muted-strong); font-size: 11px; line-height: 1.4; text-align: right; white-space: normal; }
+.weekly-goal-target { color: var(--weekly-goal-target-color); font-size: 15px; font-weight: 850; letter-spacing: -.025em; white-space: nowrap; }
+
+@media (max-width: 760px) {
+  .weekly-goal-copy > span:last-child { font-size: 12px; }
+  .weekly-goal-remaining { font-size: clamp(15px, 4.1vw, 17px); }
+  .weekly-goal-meter > div:first-child { align-items: flex-start; }
+  .weekly-goal-meter > div:first-child > strong.weekly-goal-accumulated { font-size: clamp(19px, 6.2vw, 24px); }
+  .weekly-goal-meter > div:first-child > span { text-align: left; }
+  .weekly-goal-target { font-size: 14px; }
+}
+
 /* Weekly goal runway, exportable close cards, and net-per-hour rankings. */
 .analytics-week-goal { display: grid; grid-template-columns: minmax(0, 1fr) minmax(190px, .8fr) auto; align-items: center; gap: 20px; margin-bottom: 14px; padding: 16px 18px; }
 .analytics-week-goal-copy { display: flex; min-width: 0; flex-direction: column; gap: 6px; }

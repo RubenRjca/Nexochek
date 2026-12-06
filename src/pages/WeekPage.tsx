@@ -32,11 +32,12 @@ export default function WeekPage() {
   const weeklyGoalProgress = hasWeeklyGoal ? Math.max(0, Math.min(100, (summary.net / weeklyGoal) * 100)) : 0;
   const displayedWeeklyGoalProgress = Math.round(weeklyGoalProgress);
   const weeklyGoalReached = hasWeeklyGoal && summary.net >= weeklyGoal;
+  const weeklyGoalRemaining = Math.max(0, weeklyGoal - summary.net);
   const weeklyGoalDescription = !hasWeeklyGoal
     ? 'Configura una meta semanal positiva en Ajustes para ver tu avance.'
     : weeklyGoalReached
       ? 'Qué buena semana. Tu esfuerzo rindió.'
-      : `${formatMoney(Math.max(0, weeklyGoal - summary.net), data.settings.currency)} para llegar a tu objetivo.`;
+      : 'para llegar a tu objetivo.';
   const weekLabel = weekOffset === 0 ? 'Esta semana' : weekOffset === -1 ? 'Semana pasada' : `Hace ${Math.abs(weekOffset)} semanas`;
   const platformBreakdown = useMemo(() => data.settings.platforms.map((platform) => {
     const platformRows = rows.filter((movement) => movement.platformId === platform.id);
@@ -63,9 +64,9 @@ export default function WeekPage() {
     </section>
 
     <section className="panel weekly-goal-card" aria-label="Progreso de meta semanal">
-      <div className="weekly-goal-copy"><span className="panel-kicker"><Target size={13} /> META SEMANAL</span><strong>{!hasWeeklyGoal ? 'Meta sin configurar' : weeklyGoalReached ? '¡Meta semanal alcanzada!' : 'Cada jornada te acerca.'}</strong><span>{weeklyGoalDescription}</span></div>
+      <div className="weekly-goal-copy"><span className="panel-kicker"><Target size={13} /> META SEMANAL</span><strong>{!hasWeeklyGoal ? 'Meta sin configurar' : weeklyGoalReached ? '¡Meta semanal alcanzada!' : 'Cada jornada te acerca.'}</strong><span>{!hasWeeklyGoal || weeklyGoalReached ? weeklyGoalDescription : <><strong className="weekly-goal-remaining">{formatMoney(weeklyGoalRemaining, data.settings.currency)}</strong>{' '}{weeklyGoalDescription}</>}</span></div>
       <div className="weekly-goal-meter">
-        <div><strong>{formatMoney(summary.net, data.settings.currency)}</strong><span>{hasWeeklyGoal ? `de ${formatMoney(weeklyGoal, data.settings.currency)} · ${displayedWeeklyGoalProgress}%` : 'Meta semanal sin configurar'}</span></div>
+        <div><strong className="weekly-goal-accumulated">{formatMoney(summary.net, data.settings.currency)}</strong><span>{hasWeeklyGoal ? <>de <strong className="weekly-goal-target">{formatMoney(weeklyGoal, data.settings.currency)}</strong> · {displayedWeeklyGoalProgress}%</> : 'Meta semanal sin configurar'}</span></div>
         <div className="weekly-goal-track" role="progressbar" aria-label="Progreso hacia la meta semanal" aria-valuemin={0} aria-valuemax={100} aria-valuenow={displayedWeeklyGoalProgress} aria-valuetext={hasWeeklyGoal ? `${displayedWeeklyGoalProgress}% de ${formatMoney(weeklyGoal, data.settings.currency)}` : 'Sin meta semanal configurada'}><span style={{ width: `${weeklyGoalProgress}%` }} /></div>
       </div>
       <Link className="panel-action weekly-goal-action" to="/app/settings#goals">Ajustar meta <ChevronRight size={14} /></Link>
