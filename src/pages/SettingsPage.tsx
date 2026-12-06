@@ -285,23 +285,19 @@ export default function SettingsPage() {
           </button>)}
         </div>
         <div className="settings-preference-list">
-          <div className="settings-preference-row">
+          <div className="settings-preference-row settings-preference-row--confirmation-sound">
             <span className="settings-preference-icon"><Volume2 size={17} /></span>
-            <span className="settings-preference-copy"><strong>Sonido al registrar</strong><small>Al confirmar ingresos o gastos desde el teclado numérico o el formulario.</small></span>
-            <button className={`preference-switch${settings.soundOnRegister ? ' is-on' : ''}`} type="button" role="switch" aria-checked={settings.soundOnRegister} aria-label="Sonido al registrar" onClick={() => updateSettings({ soundOnRegister: !settings.soundOnRegister })}><span /></button>
-          </div>
-          {settings.soundOnRegister && <div className="settings-preference-row settings-preference-row--sound-select">
-            <span className="settings-preference-icon"><Volume2 size={17} /></span>
-            <span className="settings-preference-copy"><strong>Tono de confirmación</strong><small>Elige un tono y escucha la vista previa al instante. Se guarda automáticamente.</small></span>
-            <select className="confirmation-sound-select" aria-label="Tono de confirmación" value={selectedConfirmationSound.id} onChange={(event) => {
+            <span className="settings-preference-copy"><strong>Tono de confirmación</strong><small>Al registrar ingresos o gastos desde el teclado numérico o el formulario.</small></span>
+            <button className={`preference-switch${settings.soundOnRegister ? ' is-on' : ''}`} type="button" role="switch" aria-checked={settings.soundOnRegister} aria-label="Activar tono de confirmación" onClick={() => updateSettings({ soundOnRegister: !settings.soundOnRegister })}><span /></button>
+            {settings.soundOnRegister && <select className="confirmation-sound-select" aria-label="Seleccionar tono de confirmación" value={selectedConfirmationSound.id} onChange={(event) => {
               const soundId = event.currentTarget.value;
               if (!isConfirmationSound(soundId)) return;
               updateSettings({ confirmationSound: soundId });
               playConfirmationSound(soundId);
             }}>
               {CONFIRMATION_SOUND_OPTIONS.map((option) => <option value={option.id} key={option.id}>{option.name}</option>)}
-            </select>
-          </div>}
+            </select>}
+          </div>
           <div className="settings-preference-row">
             <span className="settings-preference-icon settings-preference-sparkle"><Sparkles size={17} /></span>
             <span className="settings-preference-copy"><strong>Frases diarias</strong><small>Cápsula opcional, minimizable y movible por el borde. Usa el archivo original de frases del proyecto.</small></span>

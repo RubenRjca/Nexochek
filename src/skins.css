@@ -218,10 +218,8 @@
 .settings-preference-copy { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 4px; }
 .settings-preference-copy strong { color: var(--text); font-size: 11px; }
 .settings-preference-copy small { color: var(--muted); font-size: 9px; line-height: 1.5; }
-.settings-preference-row--sound-select { display: grid; grid-template-columns: 34px minmax(0, 1fr); align-items: start; column-gap: 10px; row-gap: 8px; }
-.settings-preference-row--sound-select .settings-preference-icon { grid-column: 1; grid-row: 1 / span 2; margin-top: 2px; }
-.settings-preference-row--sound-select .settings-preference-copy { grid-column: 2; grid-row: 1; }
-.confirmation-sound-select { grid-column: 2; grid-row: 2; width: min(100%, 340px); min-width: 0; min-height: 38px; padding: 0 11px; color: var(--text); border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--line)); border-radius: 8px; background: var(--surface-soft); font-size: 10px; font-weight: 700; cursor: pointer; }
+.settings-preference-row--confirmation-sound { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; column-gap: 10px; row-gap: 8px; }
+.confirmation-sound-select { grid-column: 2 / -1; grid-row: 2; width: min(100%, 340px); min-width: 0; min-height: 38px; padding: 0 11px; color: var(--text); border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--line)); border-radius: 8px; background: var(--surface-soft); font-size: 10px; font-weight: 700; cursor: pointer; }
 .confirmation-sound-select:hover { border-color: color-mix(in srgb, var(--accent) 54%, var(--line)); }
 .confirmation-sound-select:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 38%, transparent); outline-offset: 2px; }
 .preference-switch { position: relative; width: 44px; height: 26px; flex: 0 0 auto; padding: 3px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--line); cursor: pointer; transition: background .16s ease, border-color .16s ease; }
@@ -240,7 +238,7 @@
   .settings-preference-icon { width: 30px; height: 30px; }
   .settings-preference-copy strong { font-size: 10px; }
   .settings-preference-copy small { font-size: 8px; }
-  .settings-preference-row--sound-select { grid-template-columns: 30px minmax(0, 1fr); column-gap: 8px; }
+  .settings-preference-row--confirmation-sound { grid-template-columns: 30px minmax(0, 1fr) auto; column-gap: 8px; }
   .confirmation-sound-select { width: 100%; min-height: 36px; font-size: 9px; }
 }
 
