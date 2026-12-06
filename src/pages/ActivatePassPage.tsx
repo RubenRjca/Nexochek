@@ -43,7 +43,13 @@ type PaymentOrder = {
   created_at: string;
   updated_at: string;
 };
-type OrderResult = { order?: PaymentOrder; checkoutUrl?: string | null; sandbox?: boolean; message?: string; error?: string };
+type OrderResult = { order?: PaymentOrder; checkoutUrl?: string | null; sandbox?: boolean };
+
+const ORDER_CONFIRMATION_UNCERTAIN = 'No pudimos confirmar la orden. Revisa tus órdenes antes de volver a intentarlo; si ya pagaste, contacta con soporte.';
+
+function isOrderCreationRequest(path: string, method: string) {
+  return method.toUpperCase() === 'POST' && (path.endsWith('/checkout') || path.endsWith('/orders'));
+}
 
 const fallbackPlans: PassPlan[] = defaultPlans.map((plan) => ({
   id: plan.id,
@@ -59,21 +65,69 @@ async function getToken() {
   return data.session?.access_token || null;
 }
 
+function paymentErrorMessage(status: number, message: unknown, path: string, method: string) {
+  const detail = typeof message === 'string' ? message.trim().toLocaleLowerCase('es') : '';
+  if (status === 401 || /(?:inicia sesión|sesión|session).*(?:expir|activa|válida|reemplaz|cerr)|authentication is required/i.test(detail)) {
+    return 'Tu sesión venció o ya no está activa. Inicia sesión de nuevo y vuelve a intentarlo.';
+  }
+  if (/plan|pase/.test(detail) && /(?:no.*disponible|not available|selecciona|select)/.test(detail)) {
+    return 'Este pase ya no está disponible. Elige otro e inténtalo de nuevo.';
+  }
+  if (/demasiad[oa]s|too many/.test(detail)) {
+    return 'Tienes varias órdenes recientes en curso. Revisa tus órdenes antes de crear otra.';
+  }
+  if (/rate.?limit/.test(detail) || status === 429) {
+    return 'Se hicieron demasiados intentos. Espera unos minutos y vuelve a probar.';
+  }
+  if (/contacta.*soporte|contact support/i.test(detail)) return ORDER_CONFIRMATION_UNCERTAIN;
+  if (/referencia|operación|operation id/.test(detail)) {
+    return 'No pudimos registrar el ID de operación. Revisa que corresponda a esta orden e inténtalo de nuevo.';
+  }
+  if (/no se activ[oó] el pase|no se proces[oó] el pago/.test(detail)) {
+    return 'No se activó el Pase. Revisa tus órdenes antes de volver a intentarlo.';
+  }
+  if (/habilitad|no está disponible|not enabled|not available|bloquead|blocked|credencial|servidor|server|webhook|https|sandbox|contrato|conciliación|configuración de pagos|payment configuration|payment server/i.test(detail)) {
+    return 'Esta forma de pago todavía no está disponible. Prueba otra opción o inténtalo más tarde.';
+  }
+  if (status === 403) return 'No pudimos validar tu sesión o esta forma de pago. Vuelve a iniciar sesión o elige otra opción.';
+  if (status >= 500 && isOrderCreationRequest(path, method)) return ORDER_CONFIRMATION_UNCERTAIN;
+  if (status >= 500) return 'El servicio de pagos no está disponible ahora. Inténtalo de nuevo más tarde.';
+  if (path.endsWith('/config')) return 'No pudimos cargar las opciones de pago. Inténtalo de nuevo más tarde.';
+  if (path.endsWith('/orders') && method === 'GET') return 'No pudimos cargar tus órdenes de pago. Inténtalo de nuevo más tarde.';
+  if (path.endsWith('/submit-reference')) return 'No pudimos enviar el ID de operación. Revisa los datos e inténtalo de nuevo.';
+  return 'No pudimos completar la solicitud de pago. Revisa los datos e inténtalo de nuevo.';
+}
+
 async function paymentApi<T>(path: string, method = 'GET', body?: unknown): Promise<{ data?: T; error?: string }> {
-  const token = await getToken();
-  if (!token) return { error: 'Inicia sesión en tu cuenta NexoCheck para continuar con el pago.' };
   try {
+    const token = await getToken();
+    if (!token) return { error: 'Inicia sesión en tu cuenta NexoCheck para continuar con el pago.' };
     const response = await fetch(path, {
       method,
       headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
       ...(body ? { body: JSON.stringify(body) } : {}),
       cache: 'no-store',
     });
-    const payload = await response.json() as T | { error?: string };
-    if (!response.ok) return { error: payload && typeof payload === 'object' && 'error' in payload && typeof payload.error === 'string' ? payload.error : 'No pudimos completar la solicitud.' };
+    let payload: unknown;
+    try {
+      payload = await response.json();
+    } catch {
+      if (isOrderCreationRequest(path, method)) return { error: ORDER_CONFIRMATION_UNCERTAIN };
+      if (response.ok) return { error: 'El servicio de pagos respondió de forma inesperada. Inténtalo de nuevo.' };
+      return { error: paymentErrorMessage(response.status, null, path, method) };
+    }
+    if (!response.ok) {
+      const message = payload && typeof payload === 'object' && !Array.isArray(payload) && 'error' in payload ? payload.error : null;
+      return { error: paymentErrorMessage(response.status, message, path, method) };
+    }
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+      return { error: isOrderCreationRequest(path, method) ? ORDER_CONFIRMATION_UNCERTAIN : 'El servicio de pagos respondió de forma inesperada. Inténtalo de nuevo.' };
+    }
     return { data: payload as T };
   } catch {
-    return { error: 'No pudimos conectar con el servidor de pagos.' };
+    return { error: isOrderCreationRequest(path, method)
+      ? ORDER_CONFIRMATION_UNCERTAIN
+      : 'No pudimos conectar con el servicio de pagos. Revisa tu conexión e inténtalo de nuevo.' };
   }
 }
 
@@ -132,11 +186,11 @@ export default function ActivatePassPage() {
   const inSandbox = config?.sandbox_mode !== false;
   const availableMethods = useMemo(() => {
     const methods: { id: PaymentOrder['payment_method']; title: string; description: string; icon: typeof CreditCard; countryNote: string }[] = [
-      { id: 'ubii_card', title: 'Tarjetas internacionales', description: 'Pago con tarjeta en la pasarela alojada de Ubii.', icon: CreditCard, countryNote: 'VE · CO · PE' },
-      { id: 'binance_usdt', title: 'Binance Pay · USDT', description: 'El pase se acredita únicamente tras el webhook firmado de pago.', icon: CircleDollarSign, countryNote: 'VE · CO · PE' },
-      { id: 'airtm', title: 'Airtm', description: 'Paga con el usuario/enlace configurado y vincula el ID de operación.', icon: WalletCards, countryNote: 'VE · CO · PE' },
+      { id: 'ubii_card', title: 'Tarjetas internacionales', description: 'Paga con tarjeta en la página segura de Ubii.', icon: CreditCard, countryNote: 'VE · CO · PE' },
+      { id: 'binance_usdt', title: 'Binance Pay · USDT', description: 'El Pase se activa cuando Binance confirma el pago.', icon: CircleDollarSign, countryNote: 'VE · CO · PE' },
+      { id: 'airtm', title: 'Airtm', description: 'Paga desde tu cuenta Airtm y registra el ID de operación para revisión.', icon: WalletCards, countryNote: 'VE · CO · PE' },
     ];
-    if (country === 'VE') methods.splice(1, 0, { id: 'ubii_c2p', title: 'Pago Móvil · C2P', description: 'Solo Venezuela. La orden conserva el ID de referencia y el teléfono se almacena truncado.', icon: Landmark, countryNote: 'Solo VE' });
+    if (country === 'VE') methods.splice(1, 0, { id: 'ubii_c2p', title: 'Pago Móvil · C2P', description: 'Solo Venezuela. Guardamos los últimos cuatro dígitos del teléfono.', icon: Landmark, countryNote: 'Solo VE' });
     return methods;
   }, [country]);
 
@@ -166,7 +220,7 @@ export default function ActivatePassPage() {
       if (plansResult.data?.length) {
         const catalog = plansResult.data.map((row) => ({
           id: String(row.id), name: String(row.name || 'Pase'), duration_days: Number(row.duration_days),
-          price_usd: Number(row.price_usd), description: String(row.description || 'Acceso completo a Nexochek.'),
+          price_usd: Number(row.price_usd), description: String(row.description || 'Acceso completo a NexoCheck.'),
         })).filter((plan) => [30, 90, 365].includes(plan.duration_days) && Number.isFinite(plan.price_usd) && plan.price_usd > 0);
         if (catalog.length) setPlans(catalog);
       }
@@ -215,14 +269,14 @@ export default function ActivatePassPage() {
     });
     setCreating(false);
     if (result.error || !result.data?.order) {
-      setActionMessage(result.error || result.data?.error || 'No pudimos crear la orden.');
+      setActionMessage(result.error || ORDER_CONFIRMATION_UNCERTAIN);
       return;
     }
     const order = result.data.order;
     setActiveOrder(order);
-    setActionMessage(result.data.message || (result.data.sandbox
-      ? 'Orden de prueba creada. No se envió ningún pago.'
-      : 'Orden creada. El pase se activará únicamente al confirmar el pago en el servidor.'));
+    setActionMessage(result.data.sandbox
+      ? 'Orden de prueba creada. No se realizará ningún cobro ni se activará el Pase.'
+      : 'Orden creada. El Pase se activará cuando el pago quede confirmado.');
     await loadOrders();
     if (result.data.checkoutUrl && !order.gateway_metadata?.checkout_url) {
       setActiveOrder({ ...order, gateway_metadata: { ...(order.gateway_metadata || {}), checkout_url: result.data.checkoutUrl } });
@@ -245,7 +299,7 @@ export default function ActivatePassPage() {
       return;
     }
     setActiveOrder(result.data.order);
-    setActionMessage('ID recibido y vinculado a la orden. El equipo lo revisará; tu pase no se activa desde el cliente.');
+    setActionMessage('ID recibido y asociado a la orden. El equipo revisará el pago y el Pase se activará al confirmarlo.');
     await loadOrders();
   };
 
@@ -280,9 +334,9 @@ export default function ActivatePassPage() {
       <Link className="button button-soft" to="/app/settings"><ArrowLeft size={15} /> Volver a Ajustes</Link>
     </div>
 
-    {config?.sandbox_mode && <div className="payment-sandbox-banner"><ShieldCheck size={17} /><div><strong>Modo sandbox activo</strong><span>Las órdenes se pueden probar, pero no se envía dinero ni se acreditan días. La producción queda bloqueada hasta instalar credenciales verificadas.</span></div><span>PRUEBAS</span></div>}
-    {configError && <div className="payment-alert" role="alert"><LockKeyhole size={17} /><div><strong>No hay conexión con la pasarela.</strong><span>{configError} Inténtalo de nuevo más tarde.</span></div></div>}
-    {user?.isDemo && <div className="payment-alert" role="status"><LockKeyhole size={17} /><div><strong>La cuenta demo no puede comprar.</strong><span>Inicia sesión con tu cuenta NexoCheck para crear una orden de pago.</span></div></div>}
+    {config?.sandbox_mode && <div className="payment-sandbox-banner"><ShieldCheck size={17} /><div><strong>Pagos en modo de prueba</strong><span>No se realizará ningún cobro ni se activará el Pase.</span></div><span>PRUEBAS</span></div>}
+    {configError && <div className="payment-alert" role="alert"><LockKeyhole size={17} /><div><strong>No pudimos cargar las opciones de pago.</strong><span>{configError}</span></div></div>}
+    {user?.isDemo && <div className="payment-alert" role="status"><LockKeyhole size={17} /><div><strong>La cuenta de prueba no puede realizar compras.</strong><span>Inicia sesión con tu cuenta NexoCheck para continuar.</span></div></div>}
 
     <div className="activate-pass-layout">
       <section className="activate-pass-main">
@@ -304,38 +358,38 @@ export default function ActivatePassPage() {
             </button>;
           })}</div>
 
-          {selectedMethod === 'airtm' && <div className="payment-provider-details airtm-provider-details"><div className="payment-provider-detail-icon"><WalletCards size={17} /></div><div><strong>Datos para Airtm</strong><span>{config?.airtm_username ? `Usuario: ${config.airtm_username}` : 'Usuario pendiente de configuración'}{airtmDisplayLink ? ' · Enlace seguro disponible' : ' · Enlace pendiente de configuración'}</span></div>{airtmDisplayLink && <a className="button button-soft button-small" href={airtmDisplayLink} target="_blank" rel="noopener noreferrer">Abrir Airtm <ExternalLink size={13} /></a>}</div>}
-          {selectedMethod === 'ubii_c2p' && <div className="payment-provider-details"><div className="payment-provider-detail-icon"><Landmark size={17} /></div><div><strong>Pago Móvil / C2P</strong><span>Solo Venezuela. La orden no guarda el teléfono completo; se conserva únicamente el final de cuatro dígitos.</span></div></div>}
-          {selectedMethod === 'binance_usdt' && <div className="payment-provider-details"><div className="payment-provider-detail-icon"><CircleDollarSign size={17} /></div><div><strong>Confirmación por Binance Pay</strong><span>El navegador no puede aprobar pagos. Binance Pay confirma el estado PAID mediante webhook firmado.</span></div></div>}
+          {selectedMethod === 'airtm' && <div className="payment-provider-details airtm-provider-details"><div className="payment-provider-detail-icon"><WalletCards size={17} /></div><div><strong>Datos para Airtm</strong><span>{config?.airtm_username ? `Usuario: ${config.airtm_username}` : 'Datos de Airtm no disponibles'}{airtmDisplayLink ? ' · Enlace de pago disponible' : ''}</span></div>{airtmDisplayLink && <a className="button button-soft button-small" href={airtmDisplayLink} target="_blank" rel="noopener noreferrer">Abrir Airtm <ExternalLink size={13} /></a>}</div>}
+          {selectedMethod === 'ubii_c2p' && <div className="payment-provider-details"><div className="payment-provider-detail-icon"><Landmark size={17} /></div><div><strong>Pago Móvil / C2P</strong><span>El teléfono no se guarda completo; solo conservamos sus últimos cuatro dígitos.</span></div></div>}
+          {selectedMethod === 'binance_usdt' && <div className="payment-provider-details"><div className="payment-provider-detail-icon"><CircleDollarSign size={17} /></div><div><strong>Confirmación por Binance Pay</strong><span>El Pase se activa cuando Binance confirma el pago. No se activa al enviar una transferencia.</span></div></div>}
 
           <div className="payment-total-row"><div><span>Total del Pase</span><small>{selectedPlan ? `${selectedPlan.duration_days} días · ${money(selectedPlan.price_usd, 'USD')}` : '—'}</small></div><strong>{selectedMethod === 'ubii_c2p' ? money(c2pAmount, 'VES') : selectedMethod === 'binance_usdt' ? `${Number(selectedPlan?.price_usd || 0).toFixed(2)} USDT` : money(Number(selectedPlan?.price_usd || 0), 'USD')}</strong></div>
           <button className="button button-primary button-large payment-create-button" type="button" onClick={() => { void createOrder(); }} disabled={startDisabled}>
             {creating ? <RefreshCw size={16} className="spin" /> : <LockKeyhole size={16} />}{creating ? 'Creando orden segura…' : inSandbox ? 'Crear orden de prueba' : 'Crear orden y continuar'}<ChevronRight size={16} />
           </button>
-          <div className="payment-security-line"><ShieldCheck size={14} /> Tus datos de tarjeta no pasan por Nexochek. La activación depende de confirmación del servidor.</div>
+          <div className="payment-security-line"><ShieldCheck size={14} /> Tus datos de tarjeta no pasan por NexoCheck. El Pase se activa cuando el pago queda confirmado.</div>
           {actionMessage && <p className="payment-action-message" role="status">{actionMessage}</p>}
         </div>
       </section>
 
       <aside className="activate-pass-aside">
         <div className="panel payment-summary-card"><span className="panel-kicker">RESUMEN</span><h2>{selectedPlan?.name || 'Pase'}</h2><div className="payment-summary-duration"><Clock3 size={15} /> {selectedPlan?.duration_days || 0} días de acceso</div><div className="payment-summary-divider" /><div className="payment-summary-line"><span>Precio del Pase</span><strong>{money(Number(selectedPlan?.price_usd || 0), 'USD')}</strong></div><div className="payment-summary-line"><span>Método</span><strong>{methodLabel(selectedMethod)}</strong></div><div className="payment-summary-total"><span>Total</span><strong>{selectedMethod === 'ubii_c2p' ? money(c2pAmount, 'VES') : selectedMethod === 'binance_usdt' ? `${Number(selectedPlan?.price_usd || 0).toFixed(2)} USDT` : money(Number(selectedPlan?.price_usd || 0), 'USD')}</strong></div><div className="payment-summary-note"><LockKeyhole size={14} /> El pase se activa solo después de la confirmación segura.</div><Link to="/app/settings#plan" className="payment-manage-link">Ver el estado de tu Pase <ArrowLeft size={13} /></Link></div>
-        <div className="payment-privacy-note"><ShieldCheck size={18} /><div><strong>Pago protegido por servidor</strong><span>Las órdenes se asocian a tu cuenta. El navegador no puede marcar un pago como aprobado ni sumar días.</span></div></div>
+        <div className="payment-privacy-note"><ShieldCheck size={18} /><div><strong>Confirmación segura</strong><span>El Pase se activa cuando el pago queda confirmado y la orden se asocia a tu cuenta.</span></div></div>
       </aside>
     </div>
 
     {activeOrder && <section className={`panel payment-active-order${activeOrder.status === 'approved' ? ' is-approved' : ''}`} aria-live="polite">
       <div className="payment-active-order-heading"><div className="payment-active-order-mark">{activeOrder.status === 'approved' ? <BadgeCheck size={20} /> : <Clock3 size={20} />}</div><div><span className="panel-kicker">ORDEN DE PAGO</span><h2>{statusLabel(activeOrder.status)}</h2><p>{methodLabel(activeOrder.payment_method)} · {activeOrder.pass_days} días</p></div><span className={`payment-order-status status-${activeOrder.status}`}>{statusLabel(activeOrder.status)}</span></div>
       <div className="payment-order-details"><div><span>Orden</span><strong>{activeOrder.id}</strong></div><button className="icon-button" type="button" aria-label="Copiar número de orden" onClick={() => { void copyOrderId(activeOrder.id); }} title={copiedOrder ? 'Copiado' : 'Copiar orden'}>{copiedOrder ? <Check size={15} /> : <Copy size={15} />}</button><div><span>Monto</span><strong>{money(Number(activeOrder.amount_due), activeOrder.currency)}</strong></div><div><span>Vence</span><strong>{isoDate(activeOrder.expires_at)}</strong></div></div>
-      {activeOrder.environment === 'sandbox' && <div className="payment-sandbox-order-note"><ShieldCheck size={15} /> Orden de prueba · no se cobró y no acredita días.</div>}
-      {activeOrder.status === 'approved' && <div className="payment-approved-note"><Check size={15} /> Pago validado en el servidor. Tu Pase ya está asociado a la cuenta.</div>}
-      {checkoutUrl && activeOrder.status === 'pending' && <div className="payment-checkout-link-row"><div><strong>Continúa en el sitio oficial del proveedor</strong><span>No ingreses datos de tarjeta en Nexochek.</span></div><a className="button button-primary" href={checkoutUrl} target="_blank" rel="noopener noreferrer">Abrir pago seguro <ExternalLink size={14} /></a></div>}
-      {activeMethod === 'airtm' && activeOrder.status === 'pending' && <div className="payment-airtm-instructions"><p>Realiza el pago desde tu cuenta Airtm usando el usuario/enlace publicado. Luego registra el ID de operación. El pase queda pendiente hasta verificarlo.</p>{airtmDisplayLink && <a href={airtmDisplayLink} target="_blank" rel="noopener noreferrer">Ir a Airtm <ExternalLink size={13} /></a>}</div>}
+      {activeOrder.environment === 'sandbox' && <div className="payment-sandbox-order-note"><ShieldCheck size={15} /> Orden de prueba: no se realizó ningún cobro ni se activó el Pase.</div>}
+      {activeOrder.status === 'approved' && <div className="payment-approved-note"><Check size={15} /> Pago confirmado. Tu Pase ya está asociado a esta cuenta.</div>}
+      {checkoutUrl && activeOrder.status === 'pending' && <div className="payment-checkout-link-row"><div><strong>Continúa en el sitio oficial del proveedor</strong><span>No ingreses datos de tarjeta en NexoCheck.</span></div><a className="button button-primary" href={checkoutUrl} target="_blank" rel="noopener noreferrer">Abrir pago seguro <ExternalLink size={14} /></a></div>}
+      {activeMethod === 'airtm' && activeOrder.status === 'pending' && <div className="payment-airtm-instructions"><p>Realiza el pago desde tu cuenta Airtm usando los datos que aparecen arriba. Después, registra el ID de operación. El Pase se activará cuando el pago quede confirmado.</p>{airtmDisplayLink && <a href={airtmDisplayLink} target="_blank" rel="noopener noreferrer">Ir a Airtm <ExternalLink size={13} /></a>}</div>}
       {activeMethod && activeOrder.status === 'pending' && activeOrder.payment_method !== 'binance_usdt' && <form className="payment-reference-form" onSubmit={(event) => { void submitReference(event); }}>
         <div className="field-group"><label htmlFor="payment-reference">ID de operación / referencia</label><input id="payment-reference" value={reference} onChange={(event) => setReference(event.target.value)} maxLength={160} required placeholder="Ingresa el número que muestra el proveedor" /></div>
         {activeOrder.payment_method === 'ubii_c2p' && <div className="field-group"><label htmlFor="payment-phone">Teléfono usado en Pago Móvil</label><input id="payment-phone" type="tel" inputMode="tel" value={phone} onChange={(event) => setPhone(event.target.value)} maxLength={40} required placeholder="Ej. +58 412 123 4567" /></div>}
         <button className="button button-soft" type="submit" disabled={submittingReference || !reference.trim()}>{submittingReference ? <RefreshCw size={14} className="spin" /> : <ShieldCheck size={14} />}{submittingReference ? 'Enviando…' : 'Vincular ID de operación'}</button>
       </form>}
-      {activeOrder.status === 'submitted' && <div className="payment-review-pending"><Clock3 size={15} /> Referencia recibida. Un administrador verificará el pago en el proveedor.</div>}
+      {activeOrder.status === 'submitted' && <div className="payment-review-pending"><Clock3 size={15} /> Recibimos la referencia. El Pase se activará cuando el pago quede confirmado.</div>}
     </section>}
 
     <section className="panel payment-order-history"><div className="payment-history-heading"><div><span className="panel-kicker">TUS MOVIMIENTOS</span><h2>Órdenes recientes</h2></div><button className="icon-button" type="button" aria-label="Actualizar órdenes" onClick={() => { void refresh(); }} disabled={refreshing || ordersLoading}>{refreshing || ordersLoading ? <RefreshCw size={15} className="spin" /> : <RefreshCw size={15} />}</button></div>

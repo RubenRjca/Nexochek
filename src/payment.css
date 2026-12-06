@@ -222,3 +222,53 @@
 @media (max-width: 760px) {
   #paquetes { scroll-margin-top: 66px; }
 }
+
+/* Keep compact payment summaries and notices readable without changing admin styling. */
+.activate-pass-page .payment-sandbox-banner strong,
+.activate-pass-page .payment-alert strong { font-size: 11px; }
+.activate-pass-page .payment-sandbox-banner > div > span,
+.activate-pass-page .payment-alert span { font-size: 10px; }
+.activate-pass-page .payment-sandbox-banner > span:last-child { font-size: 8px; }
+.activate-pass-page .payment-panel-heading p { font-size: 10px; }
+.activate-pass-page .pass-plan-name strong,
+.activate-pass-page .payment-method-copy strong { font-size: 11px; }
+.activate-pass-page .pass-plan-name small,
+.activate-pass-page .pass-plan-price small,
+.activate-pass-page .payment-method-copy small,
+.activate-pass-page .payment-method-copy em { font-size: 9px; }
+.activate-pass-page .pass-featured-tag,
+.activate-pass-page .payment-unavailable-tag { font-size: 8px; }
+.activate-pass-page .payment-provider-details strong { font-size: 10px; }
+.activate-pass-page .payment-provider-details span { font-size: 9px; }
+.activate-pass-page .payment-total-row small,
+.activate-pass-page .payment-security-line { font-size: 9px; }
+.activate-pass-page .payment-create-button { font-size: 10px; }
+.activate-pass-page .payment-action-message { font-size: 10px; }
+.activate-pass-page .payment-summary-duration,
+.activate-pass-page .payment-summary-line span,
+.activate-pass-page .payment-summary-line strong { font-size: 10px; }
+.activate-pass-page .payment-summary-note,
+.activate-pass-page .payment-privacy-note span { font-size: 9px; }
+.activate-pass-page .payment-manage-link { font-size: 10px; }
+.activate-pass-page .payment-privacy-note strong { font-size: 10px; }
+.activate-pass-page .payment-active-order-heading p { font-size: 9px; }
+.activate-pass-page .payment-order-status { font-size: 8px; }
+.activate-pass-page .payment-order-details span { font-size: 9px; }
+.activate-pass-page .payment-order-details strong { font-size: 10px; }
+.activate-pass-page .payment-order-details > div:first-child strong { font-size: 9px; }
+.activate-pass-page .payment-sandbox-order-note,
+.activate-pass-page .payment-approved-note,
+.activate-pass-page .payment-review-pending { font-size: 9px; }
+.activate-pass-page .payment-checkout-link-row strong { font-size: 10px; }
+.activate-pass-page .payment-checkout-link-row span,
+.activate-pass-page .payment-checkout-link-row .button { font-size: 9px; }
+.activate-pass-page .payment-airtm-instructions p,
+.activate-pass-page .payment-airtm-instructions a { font-size: 9px; }
+.activate-pass-page .payment-reference-form .field-group > label { font-size: 10px; }
+.activate-pass-page .payment-reference-form .field-group input { font-size: 11px; }
+.activate-pass-page .payment-history-copy strong { font-size: 10px; }
+.activate-pass-page .payment-history-copy small { font-size: 9px; }
+.activate-pass-page .payment-history-amount { font-size: 9px; }
+.activate-pass-page .payment-loading,
+.activate-pass-page .payment-empty,
+.activate-pass-page .payment-disclaimer { font-size: 10px; }

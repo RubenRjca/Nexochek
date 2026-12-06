@@ -1,14 +1,14 @@
 {
   "id": "/app",
-  "name": "Nexochek · Tu centro financiero en la calle",
+  "name": "NexoCheck · Tu jornada en números claros",
   "related_applications": [
     {
       "platform": "webapp",
       "url": "https://nexochek.vercel.app/manifest.webmanifest"
     }
   ],
-  "short_name": "Nexochek",
-  "description": "Registra tu jornada y conoce tu ganancia libre real.",
+  "short_name": "NexoCheck",
+  "description": "Registra ingresos y gastos, consulta tu ganancia libre y planifica metas.",
   "lang": "es",
   "start_url": "/app",
   "scope": "/",
@@ -43,7 +43,7 @@
   ],
   "shortcuts": [
     {
-      "name": "Abrir Nexochek",
+      "name": "Abrir NexoCheck",
       "short_name": "Mi jornada",
       "url": "/app",
       "icons": [{ "src": "/assets/nexochek-mark-192.png", "sizes": "192x192", "type": "image/png" }]

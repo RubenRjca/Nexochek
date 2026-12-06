@@ -22,9 +22,25 @@ function googleOAuthRedirectTo() {
 
 function googleOAuthErrorMessage(message: string) {
   if (/unsupported provider|provider.{0,40}(?:not enabled|disabled)/i.test(message)) {
-    return 'El acceso con Google de Nexochek no está disponible por el momento. Puedes entrar con tu correo.';
+    return 'El acceso con Google de NexoCheck no está disponible por el momento. Puedes entrar con tu correo.';
   }
-  return 'No pudimos conectar con Google para iniciar sesión en Nexochek. Inténtalo de nuevo o usa tu correo.';
+  return 'No pudimos conectar con Google para iniciar sesión en NexoCheck. Inténtalo de nuevo o usa tu correo.';
+}
+
+function authErrorMessage(message: string, action: 'sign-in' | 'sign-up') {
+  if (/disposable email/i.test(message)) return DISPOSABLE_EMAIL_ERROR;
+  if (/captcha|turnstile/i.test(message)) return 'No se pudo validar la verificación. Complétala de nuevo e inténtalo otra vez.';
+  if (/too many requests|rate.?limit|too many emails/i.test(message)) return 'Se hicieron demasiados intentos. Espera unos minutos y vuelve a probar.';
+  if (/email.*not.*confirm|not confirmed/i.test(message)) return 'Confirma tu correo desde el enlace que te enviamos antes de iniciar sesión.';
+  if (/invalid login credentials|invalid credentials|invalid email or password/i.test(message)) return 'El correo o la contraseña no son correctos.';
+  if (/already registered|user already exists|email.*already.*registered/i.test(message)) return 'No pudimos crear la cuenta. Inicia sesión o recupera el acceso si ya tienes una cuenta.';
+  if (/weak.?password|password.{0,40}(?:short|at least|characters)/i.test(message)) return 'Elige una contraseña de al menos 8 caracteres.';
+  if (/invalid email|email address.{0,30}invalid/i.test(message)) return 'Revisa que el correo esté escrito correctamente.';
+  if (/signup.{0,40}(?:disabled|not allowed)|registration.{0,40}(?:disabled|not allowed)/i.test(message)) return 'El registro no está disponible por el momento. Inténtalo más tarde.';
+  if (/failed to fetch|network|timeout|timed out|connection/i.test(message)) return 'No pudimos conectar con el servicio de acceso. Revisa tu conexión e inténtalo de nuevo.';
+  return action === 'sign-in'
+    ? 'No pudimos iniciar sesión. Revisa tus datos e inténtalo de nuevo.'
+    : 'No pudimos crear tu cuenta. Verifica los datos e inténtalo de nuevo.';
 }
 
 type SessionStatus = 'idle' | 'registering' | 'active' | 'error' | 'replaced';
@@ -445,14 +461,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const client = supabase;
     if (client) {
-      const { data, error } = await client.auth.signInWithPassword({ email: normalized, password, options: captchaToken ? { captchaToken } : undefined });
-      if (error) return { error: error.message };
-      if (data.session) {
-        const activation = await activateSession(data.session);
-        if (!activation.active) return { error: activation.error || SESSION_VALIDATION_ERROR };
-        return { message: activation.replaced ? SESSION_TAKEN_OVER_NOTICE : 'Sesión iniciada.' };
+      try {
+        const { data, error } = await client.auth.signInWithPassword({ email: normalized, password, options: captchaToken ? { captchaToken } : undefined });
+        if (error) return { error: authErrorMessage(error.message, 'sign-in') };
+        if (data.session) {
+          const activation = await activateSession(data.session);
+          if (!activation.active) return { error: activation.error || SESSION_VALIDATION_ERROR };
+          return { message: activation.replaced ? SESSION_TAKEN_OVER_NOTICE : 'Sesión iniciada.' };
+        }
+        return { error: 'No se recibió una sesión de acceso válida. Completa la verificación de tu cuenta e inténtalo de nuevo.' };
+      } catch {
+        return { error: 'No pudimos conectar con el servicio de acceso. Revisa tu conexión e inténtalo de nuevo.' };
       }
-      return { error: 'No se recibió una sesión de acceso válida. Completa la verificación de tu cuenta e inténtalo de nuevo.' };
     }
 
     const localId = localUserId(normalized);
@@ -474,7 +494,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signInWithGoogle = async (country?: CountryCode): Promise<AuthResult> => {
     const client = supabase;
-    if (!client) return { error: 'El acceso con Google de Nexochek no está disponible ahora. Intenta con tu correo.' };
+    if (!client) return { error: 'El acceso con Google de NexoCheck no está disponible ahora. Intenta con tu correo.' };
     try {
       try {
         if (country && isCountryCode(country)) sessionStorage.setItem(GOOGLE_COUNTRY_KEY, country);
@@ -490,7 +510,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return error ? { error: googleOAuthErrorMessage(error.message) } : { message: 'Conectando con Google…' };
     } catch {
       try { sessionStorage.removeItem(GOOGLE_COUNTRY_KEY); } catch { /* OAuth remains available without this preference */ }
-      return { error: 'No pudimos conectar con Google para iniciar sesión en Nexochek. Inténtalo de nuevo o usa tu correo.' };
+      return { error: 'No pudimos conectar con Google para iniciar sesión en NexoCheck. Inténtalo de nuevo o usa tu correo.' };
     }
   };
 
@@ -500,20 +520,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (isDisposableEmail(normalized)) return { error: DISPOSABLE_EMAIL_ERROR };
     const client = supabase;
     if (client) {
-      const { data, error } = await client.auth.signUp({
-        email: normalized,
-        password,
-        options: {
-          data: { full_name: name, country, currency: 'USD', referral_code: referralCode?.trim().toUpperCase().slice(0, 17) || null },
-          emailRedirectTo: `${window.location.origin}/bienvenida`,
-          ...(captchaToken ? { captchaToken } : {}),
-        },
-      });
-      if (error) return { error: /disposable email/i.test(error.message) ? DISPOSABLE_EMAIL_ERROR : error.message };
-      if (!data.session) return { confirmationRequired: true, message: 'Te enviamos un enlace para confirmar tu correo.' };
-      const activation = await activateSession(data.session);
-      if (!activation.active) return { error: activation.error || SESSION_VALIDATION_ERROR };
-      return { message: 'Tu cuenta está lista.' };
+      try {
+        const { data, error } = await client.auth.signUp({
+          email: normalized,
+          password,
+          options: {
+            data: { full_name: name, country, currency: 'USD', referral_code: referralCode?.trim().toUpperCase().slice(0, 17) || null },
+            emailRedirectTo: `${window.location.origin}/bienvenida`,
+            ...(captchaToken ? { captchaToken } : {}),
+          },
+        });
+        if (error) return { error: authErrorMessage(error.message, 'sign-up') };
+        if (!data.session) return { confirmationRequired: true, message: 'Te enviamos un enlace para confirmar tu correo.' };
+        const activation = await activateSession(data.session);
+        if (!activation.active) return { error: activation.error || SESSION_VALIDATION_ERROR };
+        return { message: 'Tu cuenta está lista.' };
+      } catch {
+        return { error: 'No pudimos conectar con el servicio de acceso. Revisa tu conexión e inténtalo de nuevo.' };
+      }
     }
     const localUser: AppUser = {
       id: localUserId(normalized),
@@ -559,16 +583,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOutAll = async (): Promise<AuthResult> => {
     const client = supabase;
-    let errorMessage: string | undefined;
+    let failed = false;
     if (client) {
       try { await client.rpc('nexochek_unregister_active_session'); } catch { /* do not trap the user in a session */ }
       try {
         const { error } = await client.auth.signOut({ scope: 'global' });
-        if (error) errorMessage = error.message;
-      } catch (error) {
-        errorMessage = error instanceof Error ? error.message : 'No pudimos revocar todas las sesiones.';
+        if (error) failed = true;
+      } catch {
+        failed = true;
       }
-      if (errorMessage) {
+      if (failed) {
         // The active-session marker is already removed; clear this browser too so
         // an Auth network error cannot leave a signed-in but blocked UI behind.
         try { await client.auth.signOut({ scope: 'local' }); } catch { /* local state is cleared below */ }
@@ -583,7 +607,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setTrialError(null);
     setTrialConsentRequired(false);
     activeSessionIdRef.current = null;
-    return errorMessage ? { error: errorMessage } : { message: 'Se cerraron las sesiones activas.' };
+    return failed
+      ? { error: 'No pudimos confirmar el cierre de todas las sesiones. Este dispositivo cerró la sesión; inténtalo de nuevo más tarde.' }
+      : { message: 'Se cerraron las sesiones activas.' };
   };
 
   const updateUser = (patch: Partial<AppUser>) => {

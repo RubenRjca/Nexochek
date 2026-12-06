@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Bell, CircleCheck, X } from 'lucide-react';
+import { Bell, Info, X } from 'lucide-react';
 import { useBackDismissal } from '../context/BackButtonContext';
 
 export function NotificationCenter() {
@@ -39,18 +39,18 @@ export function NotificationCenter() {
     {open && <section className="notifications-popover" id="nexochek-notification-panel" role="dialog" aria-label="Novedades y avisos generales">
       <header className="notifications-popover-header">
         <span className="notifications-header-icon"><Bell size={16} aria-hidden="true" /></span>
-        <div><strong>Novedades</strong><span>Avisos del sistema y comunicados para todos.</span></div>
+        <div><strong>Novedades</strong><span>Avisos y comunicados generales.</span></div>
         <button className="icon-button" type="button" aria-label="Cerrar notificaciones" onClick={() => setOpen(false)}><X size={15} /></button>
       </header>
       <div className="notifications-list">
         <div className="notifications-empty" role="status">
-          <span className="notifications-empty-icon"><CircleCheck size={18} aria-hidden="true" /></span>
-          <strong>Todo al día</strong>
-          <p>Aquí aparecerán las novedades, avisos al cliente y comunicados generales publicados para todos los usuarios.</p>
+          <span className="notifications-empty-icon"><Info size={18} aria-hidden="true" /></span>
+          <strong>Avisos generales no disponibles</strong>
+          <p>Esta sección todavía no muestra comunicados generales.</p>
         </div>
       </div>
       <footer className="notifications-popover-footer">
-        <span>Solo publicaciones generales dirigidas a todos los usuarios</span>
+        <span>Los avisos locales se administran en Ajustes.</span>
       </footer>
     </section>}
   </div>;

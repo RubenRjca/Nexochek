@@ -5,11 +5,11 @@ import { Brand } from './Brand';
 import { ThemeToggle } from './ThemeToggle';
 
 const links = [
+  { label: 'Funciones', href: '#beneficios' },
   { label: 'Cómo funciona', href: '#como-funciona' },
-  { label: 'Beneficios', href: '#beneficios' },
   { label: 'Comparativa', href: '#comparativa' },
-  { label: 'Países', href: '#paises' },
-  { label: 'Planes', href: '#planes' },
+  { label: 'Paquetes', href: '#planes' },
+  { label: 'Reseñas', href: '#resenas' },
 ];
 
 export function PublicHeader() {

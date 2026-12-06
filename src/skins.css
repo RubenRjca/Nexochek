@@ -248,3 +248,11 @@
   .theme-skin-choice { min-height: 62px; }
   .theme-skin-preview { width: 58px; height: 41px; }
 }
+
+.settings-notice-preference .settings-preference-copy strong { font-size: 11px; line-height: 1.35; }
+.settings-notice-preference .settings-preference-copy small { font-size: 10px; line-height: 1.55; }
+.settings-notice-preference.is-muted { opacity: .82; }
+@media (max-width: 760px) {
+  .settings-notice-preference .settings-preference-copy strong { font-size: 10px; }
+  .settings-notice-preference .settings-preference-copy small { font-size: 9px; }
+}

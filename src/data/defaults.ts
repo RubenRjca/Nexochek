@@ -110,9 +110,9 @@ export const DEFAULT_SETTINGS: UserSettings = {
 };
 
 export const plans = [
-  { id: 'start', name: 'Inicio', duration: '30 días', price: 2, description: 'Para probar el control de tus jornadas.', featured: false, unit: 'por mes' },
-  { id: 'route', name: 'En ruta', duration: '90 días', price: 5, description: 'Tres meses para poner tus números al día.', featured: true, unit: 'cada 3 meses' },
-  { id: 'year', name: 'A tu ritmo', duration: '365 días', price: 15, description: 'Un año completo de claridad financiera.', featured: false, unit: 'por año' },
+  { id: 'start', name: 'Inicio', duration: '30 días', price: 2, description: 'Un mes de control para tus jornadas.', featured: false, unit: 'por 30 días' },
+  { id: 'route', name: 'En ruta', duration: '90 días', price: 5, description: 'Tres meses de claridad financiera.', featured: true, unit: 'por 90 días' },
+  { id: 'year', name: 'A tu ritmo', duration: '365 días', price: 15, description: 'Un año completo de NexoCheck.', featured: false, unit: 'por 365 días' },
 ] as const;
 
 export const FREE_TRIAL_DAYS = 30;

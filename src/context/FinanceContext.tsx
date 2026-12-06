@@ -657,7 +657,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   }, [user]);
 
   const exportBackup = useCallback(() => {
-    const payload = { product: 'Nexochek', version: 1, exportedAt: new Date().toISOString(), user: user?.name, ...data };
+    const payload = { product: 'NexoCheck', version: 1, exportedAt: new Date().toISOString(), user: user?.name, ...data };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement('a');

@@ -179,7 +179,7 @@ export function QuickWindow({ mode, onModeChange }: { mode: QuickWindowMode; onM
     </div>;
   }
 
-  return <section className="quick-window is-fullscreen" data-runtime={runtime} data-country={data.settings.country} aria-label="Ventanilla rápida Nexochek">
+  return <section className="quick-window is-fullscreen" data-runtime={runtime} data-country={data.settings.country} aria-label="Ventanilla rápida NexoCheck">
     <header className="quick-capture-header">
       <div className="quick-net-summary" aria-live="polite">
         <span className="quick-net-label"><i style={{ backgroundColor: quickCountryColor(data.settings.country) }} />TOTAL NETO DEL DÍA <span>{countryInfo.flag} {data.settings.currency}</span></span>

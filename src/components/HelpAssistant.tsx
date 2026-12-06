@@ -234,12 +234,12 @@ export function HelpAssistant() {
     {open && !collapsed && <div className="help-panel protected-copy" ref={panelRef} style={panelStyle} role="dialog" aria-label="Centro de ayuda">
       <div className="help-panel-header">
         <div className="help-avatar"><Bot size={18} /></div>
-        <div><strong>Te acompaño</strong><span>Ayuda Nexochek · siempre aquí</span></div>
+        <div><strong>Te acompaño</strong><span>Ayuda NexoCheck · siempre aquí</span></div>
         <button className="icon-button help-panel-minimize" type="button" aria-label="Contraer ayuda a una marca" title="Contraer ayuda" onClick={() => { setOpen(false); setCollapsed(true); }}><Check size={15} /></button>
         <button className="icon-button" type="button" aria-label="Cerrar ayuda" onClick={() => setOpen(false)}><X size={17} /></button>
       </div>
       <div className="help-thread">
-        <div className="assistant-message"><span className="assistant-dot"><Bot size={13} /></span><p>¡Hola! 👋 Soy tu guía de Nexochek. ¿Qué necesitas resolver hoy?</p></div>
+        <div className="assistant-message"><span className="assistant-dot"><Bot size={13} /></span><p>¡Hola! 👋 Soy tu guía de NexoCheck. ¿Qué necesitas resolver hoy?</p></div>
         {selected && <div className="answer-card"><strong>{selected.title}</strong><p>{selected.body}</p>{selected.action && <button className="inline-link" onClick={() => useAction(selected)}>{selected.action} <ArrowRight size={14} /></button>}</div>}
         <div className="help-questions-label"><HelpCircle size={13} /> PREGUNTAS FRECUENTES</div>
         <div className="help-question-list">

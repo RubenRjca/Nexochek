@@ -290,7 +290,7 @@ export function QuickMovementEntry({
     setEncomienda(false);
     setError('');
     setVoicePreview('');
-    setFeedback(`${type === 'income' ? 'Ingreso' : 'Gasto'} guardado en ${activePlatform?.name || 'Nexochek'}.`);
+    setFeedback(`${type === 'income' ? 'Ingreso' : 'Gasto'} guardado en ${activePlatform?.name || 'NexoCheck'}.`);
   };
 
   const syncCopy = syncStatus === 'offline'

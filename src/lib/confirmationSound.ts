@@ -10,7 +10,7 @@ export const CONFIRMATION_SOUND_OPTIONS: ReadonlyArray<{
   name: string;
   detail: string;
 }> = [
-  { id: 'default', name: 'Predeterminado (Nexochek)', detail: 'Firma Nexochek: tres notas ascendentes, cálidas y brillantes.' },
+  { id: 'default', name: 'Predeterminado (NexoCheck)', detail: 'Firma NexoCheck: tres notas ascendentes, cálidas y brillantes.' },
   { id: 'cash-register', name: 'Caja registradora', detail: '¡Plin! Campana metálica con cuerpo y un destello agudo.' },
   { id: 'electronic', name: 'Electrónico', detail: 'Pulso moderno, definido y enérgico.' },
   { id: 'funny', name: 'Chistoso', detail: 'Rebote cómico breve, ágil y muy audible.' },

@@ -8,6 +8,7 @@ import { InstallAppNotice } from './InstallAppNotice';
 import { NotificationCenter } from './NotificationCenter';
 import { QuickWindow, type QuickWindowMode } from './QuickWindow';
 import { DailyPhraseCard } from './DailyPhraseCard';
+import { ReviewNudge } from './ReviewNudge';
 import { useAuth } from '../context/AuthContext';
 import { useFinance } from '../context/FinanceContext';
 import { useBackDismissal, useBackNavigation } from '../context/BackButtonContext';
@@ -142,8 +143,8 @@ export function AppShell() {
 
     try {
       await navigator.share({
-        title: 'Nexochek',
-        text: 'Te comparto Nexochek para llevar tus ingresos y gastos con claridad.',
+        title: 'NexoCheck',
+        text: 'Te comparto NexoCheck para llevar tus ingresos y gastos con claridad.',
         url,
       });
       showShareFeedback('Enlace compartido');
@@ -179,17 +180,18 @@ export function AppShell() {
         <div className="sidebar-grow" />
         <DailyPhraseCard enabled={data.settings.dailyPhrasesEnabled} />
         <div className="sidebar-tip"><div className="tip-icon"><Activity size={17} /></div><strong>Un día a la vez.</strong><p>Un registro pequeño hoy te da claridad mañana.</p></div>
-        <div className="sidebar-bottom"><div className="sync-status"><span className={`sync-dot${data.pendingSyncIds.length || data.pendingDeleteIds.length ? ' sync-pending' : ''}`} /><span>{user?.isDemo ? 'Guardado en este dispositivo' : data.pendingSyncIds.length || data.pendingDeleteIds.length ? 'Cambios por sincronizar' : 'Datos sincronizados'}</span></div><p>© Nexochek · Tu jornada, tus números.</p></div>
+        <div className="sidebar-bottom"><div className="sync-status"><span className={`sync-dot${data.pendingSyncIds.length || data.pendingDeleteIds.length ? ' sync-pending' : ''}`} /><span>{user?.isDemo ? 'Guardado en este dispositivo' : data.pendingSyncIds.length || data.pendingDeleteIds.length ? 'Cambios por sincronizar' : 'Datos sincronizados'}</span></div><p>© NexoCheck · Tu jornada, tus números.</p></div>
       </aside>
       {menuOpen && <button className="sidebar-scrim" aria-label="Cerrar menú" onClick={() => setMenuOpen(false)} />}
       <div className="app-main">
         <header className="app-topbar">
-          <div className="topbar-start"><button className="icon-button mobile-sidebar-trigger" aria-label="Abrir navegación" onClick={() => { setAccountOpen(false); setMenuOpen(true); }}><Menu size={20} /></button><div className="breadcrumb"><span>Mi espacio</span><span className="breadcrumb-slash">/</span><strong>{navItems.find((item) => item.to === location.pathname)?.label || (location.pathname === '/app/activate' ? 'Activar Pase' : 'Nexochek')}</strong></div></div>
-          <div className="topbar-actions"><button className={`button button-soft quick-mode-trigger${quickMode !== 'closed' ? ' active' : ''}`} type="button" aria-pressed={quickMode !== 'closed'} onClick={() => { if (quickMode === 'closed') { setMenuOpen(false); setAccountOpen(false); setQuickMode('floating'); } else setQuickMode('closed'); }}><Zap size={15} /><span>Ventanilla rápida</span></button><NotificationCenter /><button className="country-pill" type="button" title="Cambiar país y moneda" aria-label={`Cambiar país o moneda, actual ${region.label} ${data.settings.currency}`} onClick={() => { setMenuOpen(false); setAccountOpen(false); navigate('/app/settings#region', { replace: hasBackDismissals }); }}><span>{region.flag}</span><span>{data.settings.currency}</span><ChevronDown size={13} /></button><ThemeToggle className="theme-toggle--app" /><div className="topbar-divider" /><div className="account-wrap"><button className="account-button" onClick={() => { setMenuOpen(false); setAccountOpen((value) => !value); }} aria-expanded={accountOpen}><span className="avatar avatar-small">{user?.avatar ? <img src={user.avatar} alt="" draggable={false} /> : user?.name.slice(0, 1).toUpperCase()}</span><span className="account-name">{user?.name || 'Mi cuenta'}</span><ChevronDown size={14} /></button>{accountOpen && <div className="account-popover"><div className="account-popover-person"><strong>{user?.name}</strong><span>{user?.email || user?.phone || (user?.isDemo ? 'Modo demostración' : 'Cuenta Nexochek')}</span></div><NavLink to="/app/settings" replace={hasBackDismissals} onClick={() => setAccountOpen(false)}><Settings2 size={15} /> Perfil y ajustes</NavLink><button className="account-popover-register" type="button" onClick={() => { setAccountOpen(false); if (location.pathname === '/app') window.dispatchEvent(new Event('nexochek:open-detailed-movement')); else navigate('/app?form=movement', { replace: hasBackDismissals }); }}><Plus size={15} /> Registro detallado</button><button onClick={leave}><LogOut size={15} /> Cerrar sesión</button></div>}</div></div>
+          <div className="topbar-start"><button className="icon-button mobile-sidebar-trigger" aria-label="Abrir navegación" onClick={() => { setAccountOpen(false); setMenuOpen(true); }}><Menu size={20} /></button><div className="breadcrumb"><span>Mi espacio</span><span className="breadcrumb-slash">/</span><strong>{navItems.find((item) => item.to === location.pathname)?.label || (location.pathname === '/app/activate' ? 'Activar Pase' : 'NexoCheck')}</strong></div></div>
+          <div className="topbar-actions"><button className={`button button-soft quick-mode-trigger${quickMode !== 'closed' ? ' active' : ''}`} type="button" aria-pressed={quickMode !== 'closed'} onClick={() => { if (quickMode === 'closed') { setMenuOpen(false); setAccountOpen(false); setQuickMode('floating'); } else setQuickMode('closed'); }}><Zap size={15} /><span>Ventanilla rápida</span></button><NotificationCenter /><button className="country-pill" type="button" title="Cambiar país y moneda" aria-label={`Cambiar país o moneda, actual ${region.label} ${data.settings.currency}`} onClick={() => { setMenuOpen(false); setAccountOpen(false); navigate('/app/settings#region', { replace: hasBackDismissals }); }}><span>{region.flag}</span><span>{data.settings.currency}</span><ChevronDown size={13} /></button><ThemeToggle className="theme-toggle--app" /><div className="topbar-divider" /><div className="account-wrap"><button className="account-button" onClick={() => { setMenuOpen(false); setAccountOpen((value) => !value); }} aria-expanded={accountOpen}><span className="avatar avatar-small">{user?.avatar ? <img src={user.avatar} alt="" draggable={false} /> : user?.name.slice(0, 1).toUpperCase()}</span><span className="account-name">{user?.name || 'Mi cuenta'}</span><ChevronDown size={14} /></button>{accountOpen && <div className="account-popover"><div className="account-popover-person"><strong>{user?.name}</strong><span>{user?.email || user?.phone || (user?.isDemo ? 'Modo demostración' : 'Cuenta NexoCheck')}</span></div><NavLink to="/app/settings" replace={hasBackDismissals} onClick={() => setAccountOpen(false)}><Settings2 size={15} /> Perfil y ajustes</NavLink><button className="account-popover-register" type="button" onClick={() => { setAccountOpen(false); if (location.pathname === '/app') window.dispatchEvent(new Event('nexochek:open-detailed-movement')); else navigate('/app?form=movement', { replace: hasBackDismissals }); }}><Plus size={15} /> Registro detallado</button><button onClick={leave}><LogOut size={15} /> Cerrar sesión</button></div>}</div></div>
         </header>
         {deviceSessionNotice && <div className="session-notice" role="status"><ShieldCheck size={14} /><span>{deviceSessionNotice}</span></div>}
         <InstallAppNotice />
         {user?.isDemo && <div className="demo-notice"><span className="demo-notice-dot" /> Estás explorando datos de demostración. Tus movimientos de prueba se guardan solo en este dispositivo.</div>}
+        <ReviewNudge />
         <main className="app-content"><Outlet /></main>
         <footer className="app-footer protected-copy"><span>Hecho para que tu esfuerzo rinda más.</span><span>Tu centro de control financiero en la calle</span></footer>
       </div>

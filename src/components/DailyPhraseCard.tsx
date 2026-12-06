@@ -168,11 +168,11 @@ export function DailyPhraseCard({ enabled }: { enabled: boolean }) {
   const message = assetStatus === 'loading'
     ? 'Cargando las frases de hoy…'
     : assetStatus === 'missing'
-      ? 'No se encontró el archivo original frases-nexochek.json.'
+      ? 'No pudimos cargar la frase de hoy.'
       : assetStatus === 'invalid'
-        ? 'El archivo de frases no contiene una lista válida.'
+        ? 'No pudimos cargar la frase de hoy.'
         : assetStatus === 'count-mismatch'
-          ? `El archivo original debe contener ${PHRASE_COUNT} frases.`
+          ? 'No pudimos cargar la frase de hoy.'
           : phrase || 'Preparando tu frase de hoy…';
 
   return <div className="sidebar-tip sidebar-daily-phrase" role="region" aria-label="Frase del día">
