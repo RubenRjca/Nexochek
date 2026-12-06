@@ -277,7 +277,6 @@ export default function LandingPage() {
               <span className="eyebrow eyebrow-on-light">CONOCE NEXOCHECK</span>
               <h2 id="promo-video-title">Mira cómo funciona <span>NexoCheck.</span></h2>
               <p>Un recorrido breve para descubrir cómo organizar ingresos, gastos y resultados de tu jornada.</p>
-              <span className="promo-video-duration"><Play size={13} fill="currentColor" /> 18 segundos · tú decides cuándo reproducir</span>
             </div>
             <div className="promo-video-frame">
               <video width={640} height={360} controls playsInline preload="metadata" aria-label="Video promocional de NexoCheck">
