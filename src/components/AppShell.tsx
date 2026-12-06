@@ -51,7 +51,7 @@ const navItems = [
 ];
 
 export function AppShell() {
-  const { user, signOut, sessionNotice } = useAuth();
+  const { user, signOut, sessionNotice, trial } = useAuth();
   const { data } = useFinance();
   const { hasBackDismissals } = useBackNavigation();
   const location = useLocation();
@@ -65,6 +65,13 @@ export function AppShell() {
   const navigate = useNavigate();
   const region = COUNTRIES[data.settings.country];
   const quickCaptureActive = quickMode === 'floating';
+  const deviceSessionNotice = [
+    sessionNotice,
+    trial?.deviceRegistered && (sessionNotice || trial.startedElsewhere) ? 'Este equipo está registrado como el equipo activo de tu cuenta.' : null,
+    trial?.status === 'active' && trial.remainingDays !== null && (sessionNotice || trial.startedElsewhere)
+      ? `Te quedan ${trial.remainingDays} ${trial.remainingDays === 1 ? 'día' : 'días'} de prueba; el vencimiento se calcula en el servidor.`
+      : null,
+  ].filter(Boolean).join(' ');
 
   useBackDismissal(menuOpen, () => setMenuOpen(false), 10);
   useBackDismissal(accountOpen, () => setAccountOpen(false), 20);
@@ -179,7 +186,7 @@ export function AppShell() {
           <div className="topbar-start"><button className="icon-button mobile-sidebar-trigger" aria-label="Abrir navegación" onClick={() => { setAccountOpen(false); setMenuOpen(true); }}><Menu size={20} /></button><div className="breadcrumb"><span>Mi espacio</span><span className="breadcrumb-slash">/</span><strong>{navItems.find((item) => item.to === location.pathname)?.label || (location.pathname === '/app/activate' ? 'Activar Pase' : 'Nexochek')}</strong></div></div>
           <div className="topbar-actions"><button className={`button button-soft quick-mode-trigger${quickMode !== 'closed' ? ' active' : ''}`} type="button" aria-pressed={quickMode !== 'closed'} onClick={() => { if (quickMode === 'closed') { setMenuOpen(false); setAccountOpen(false); setQuickMode('floating'); } else setQuickMode('closed'); }}><Zap size={15} /><span>Ventanilla rápida</span></button><NotificationCenter /><button className="country-pill" type="button" title="Cambiar país y moneda" aria-label={`Cambiar país o moneda, actual ${region.label} ${data.settings.currency}`} onClick={() => { setMenuOpen(false); setAccountOpen(false); navigate('/app/settings#region', { replace: hasBackDismissals }); }}><span>{region.flag}</span><span>{data.settings.currency}</span><ChevronDown size={13} /></button><ThemeToggle className="theme-toggle--app" /><div className="topbar-divider" /><div className="account-wrap"><button className="account-button" onClick={() => { setMenuOpen(false); setAccountOpen((value) => !value); }} aria-expanded={accountOpen}><span className="avatar avatar-small">{user?.avatar ? <img src={user.avatar} alt="" draggable={false} /> : user?.name.slice(0, 1).toUpperCase()}</span><span className="account-name">{user?.name || 'Mi cuenta'}</span><ChevronDown size={14} /></button>{accountOpen && <div className="account-popover"><div className="account-popover-person"><strong>{user?.name}</strong><span>{user?.email || user?.phone || (user?.isDemo ? 'Modo demostración' : 'Cuenta Nexochek')}</span></div><NavLink to="/app/settings" replace={hasBackDismissals} onClick={() => setAccountOpen(false)}><Settings2 size={15} /> Perfil y ajustes</NavLink><button className="account-popover-register" type="button" onClick={() => { setAccountOpen(false); if (location.pathname === '/app') window.dispatchEvent(new Event('nexochek:open-detailed-movement')); else navigate('/app?form=movement', { replace: hasBackDismissals }); }}><Plus size={15} /> Registro detallado</button><button onClick={leave}><LogOut size={15} /> Cerrar sesión</button></div>}</div></div>
         </header>
-        {sessionNotice && <div className="session-notice" role="status"><ShieldCheck size={14} /><span>{sessionNotice}</span></div>}
+        {deviceSessionNotice && <div className="session-notice" role="status"><ShieldCheck size={14} /><span>{deviceSessionNotice}</span></div>}
         <InstallAppNotice />
         {user?.isDemo && <div className="demo-notice"><span className="demo-notice-dot" /> Estás explorando datos de demostración. Tus movimientos de prueba se guardan solo en este dispositivo.</div>}
         <main className="app-content"><Outlet /></main>

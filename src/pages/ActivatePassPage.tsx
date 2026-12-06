@@ -61,7 +61,7 @@ async function getToken() {
 
 async function paymentApi<T>(path: string, method = 'GET', body?: unknown): Promise<{ data?: T; error?: string }> {
   const token = await getToken();
-  if (!token) return { error: 'Los pagos requieren una sesión de Supabase activa.' };
+  if (!token) return { error: 'Inicia sesión en tu cuenta NexoCheck para continuar con el pago.' };
   try {
     const response = await fetch(path, {
       method,
@@ -281,12 +281,12 @@ export default function ActivatePassPage() {
     </div>
 
     {config?.sandbox_mode && <div className="payment-sandbox-banner"><ShieldCheck size={17} /><div><strong>Modo sandbox activo</strong><span>Las órdenes se pueden probar, pero no se envía dinero ni se acreditan días. La producción queda bloqueada hasta instalar credenciales verificadas.</span></div><span>PRUEBAS</span></div>}
-    {configError && <div className="payment-alert" role="alert"><LockKeyhole size={17} /><div><strong>No hay conexión con la pasarela.</strong><span>{configError} Reintenta cuando el módulo esté aplicado en Supabase.</span></div></div>}
-    {user?.isDemo && <div className="payment-alert" role="status"><LockKeyhole size={17} /><div><strong>La cuenta demo no puede comprar.</strong><span>Inicia sesión con una cuenta de Supabase para crear una orden de pago real o de prueba.</span></div></div>}
+    {configError && <div className="payment-alert" role="alert"><LockKeyhole size={17} /><div><strong>No hay conexión con la pasarela.</strong><span>{configError} Inténtalo de nuevo más tarde.</span></div></div>}
+    {user?.isDemo && <div className="payment-alert" role="status"><LockKeyhole size={17} /><div><strong>La cuenta demo no puede comprar.</strong><span>Inicia sesión con tu cuenta NexoCheck para crear una orden de pago.</span></div></div>}
 
     <div className="activate-pass-layout">
       <section className="activate-pass-main">
-        <div className="panel pass-plan-panel">
+        <div className="panel pass-plan-panel" id="paquetes">
           <div className="payment-panel-heading"><span className="payment-step-number">01</span><div><h2>Elige tu Pase</h2><p>Los días se acreditan después de confirmar el pago.</p></div><BadgeCheck size={19} /></div>
           {plansLoading ? <div className="payment-loading"><RefreshCw size={16} className="spin" /> Cargando los pases…</div> : plans.length ? <div className="pass-plan-options">{plans.map((plan) => <button className={`pass-plan-option${selectedPlanId === plan.id ? ' selected' : ''}${plan.id === 'route' ? ' pass-plan-featured' : ''}`} type="button" key={plan.id} aria-pressed={selectedPlanId === plan.id} onClick={() => setSelectedPlanId(plan.id)}>
             <span className="pass-plan-radio"><i /></span><span className="pass-plan-name"><strong>{plan.name}</strong><small>{plan.duration_days} días de acceso</small></span><span className="pass-plan-price"><strong>{money(plan.price_usd, 'USD')}</strong><small>USD</small></span>{plan.id === 'route' && <span className="pass-featured-tag">POPULAR</span>}

@@ -28,7 +28,7 @@ function DeviceTrialConsentGate({ onAccept }: { onAccept: () => void }) {
       <span className="device-trial-consent-icon"><TimerReset size={24} /></span>
       <span className="eyebrow eyebrow-on-light">NEXOCHEK · PRUEBA GRATUITA</span>
       <h1>Antes de iniciar tus 30 días</h1>
-      <p>Para evitar que la prueba gratuita se reinicie al cambiar de cuenta, Nexochek guarda un identificador aleatorio de esta instalación y una señal general del navegador, convertida en hash. El identificador y el consentimiento se registran en Supabase.</p>
+      <p>Para administrar el beneficio de prueba sin reiniciarlo al cambiar de cuenta, NexoCheck registra un identificador aleatorio de esta instalación y una señal general del navegador convertida en hash. El reloj de 30 días se valida en el servidor y queda asociado a tu cuenta.</p>
       <p>La señal es aproximada: puede cambiar si borras los datos o modificas el navegador, y no identifica tu equipo con certeza. No usamos GPS ni vendemos tu información personal.</p>
       <label className="device-trial-consent-check"><input type="checkbox" checked={accepted} onChange={(event) => setAccepted(event.target.checked)} /><span>Acepto este uso del identificador para administrar mi prueba gratuita de 30 días.</span></label>
       <button className="button button-primary button-large full-width" type="button" disabled={!accepted} onClick={onAccept}>Aceptar y activar la prueba <ArrowRight size={16} /></button>

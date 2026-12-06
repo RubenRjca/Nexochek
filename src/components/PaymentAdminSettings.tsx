@@ -154,7 +154,7 @@ export function PaymentAdminSettings() {
       airtmEnabled: enabled.airtm,
     });
     setSaving(false);
-    setMessage(result.error || (result.data?.saved ? 'Cambios guardados en Supabase.' : 'No se confirmaron los cambios.'));
+    setMessage(result.error || (result.data?.saved ? 'Cambios guardados en NexoCheck.' : 'No se confirmaron los cambios.'));
     if (!result.error && result.data?.saved) {
       setConfig({ ...config, fx_rates: fxRates, airtm_username: airtmUsername || null, airtm_link: airtmLink || null,
         ubii_enabled: enabled.ubii, binance_enabled: enabled.binance, airtm_enabled: enabled.airtm });
@@ -202,6 +202,6 @@ export function PaymentAdminSettings() {
       <div className="payment-review-main"><span className="payment-review-mark"><Clock3 size={15} /></span><div><strong>{methodName(order)} · {order.pass_days} días</strong><span>{Number(order.amount_due).toFixed(2)} {order.currency} · {order.country} · {formatDate(order.updated_at)}</span><code>{order.provider_reference || 'Sin referencia'}</code><small>Cuenta {order.user_id.slice(0, 8)}… · Orden {order.id.slice(0, 8)}…{order.phone_last4 ? ` · Teléfono termina en ${order.phone_last4}` : ''}</small></div></div>
       <button className="button button-soft button-small" type="button" onClick={() => { void confirmOrder(order); }} disabled={confirmingId === order.id}>{confirmingId === order.id ? <RefreshCw size={13} className="spin" /> : <BadgeCheck size={13} />}{confirmingId === order.id ? 'Verificando…' : 'Confirmar pago'}</button>
     </article>)}</div> : <div className="payment-review-empty"><Check size={15} /> No hay pagos manuales pendientes de revisión.</div>}
-    <p className="payment-admin-footnote">La aprobación vuelve a comprobar en Supabase la orden, su monto, moneda, vencimiento y referencia; el navegador nunca puede acreditar días.</p>
+    <p className="payment-admin-footnote">NexoCheck vuelve a comprobar en el servidor la orden, su monto, moneda, vencimiento y referencia; el navegador nunca puede acreditar días.</p>
   </section>;
 }

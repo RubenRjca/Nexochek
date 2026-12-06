@@ -20,7 +20,7 @@ const questions: Answer[] = [
   { title: '¿Cómo registro una propina?', body: 'Pulsa “Registrar movimiento”, elige Ingreso y escribe la propina en su campo. Se suma a tu ingreso, pero se mantiene separada para que siempre sepas cuánto recibiste.', action: 'Ir a Hoy', href: '/app' },
   { title: '¿Cómo cambio la moneda o la tasa?', body: 'Abre Ajustes → Región y moneda. Elige tu país y edita la tasa de referencia por USD. La tasa manual queda guardada en este dispositivo y se aplica a tu vista de referencia.', action: 'Abrir Ajustes', href: '/app/settings' },
   { title: '¿Cómo agrego mi plataforma?', body: 'Ve a Ajustes → Canales de trabajo. Puedes ponerle nombre, color, insignia y comisión. Tus movimientos conservarán la comisión aplicada al registrarlos.', action: 'Configurar canales', href: '/app/settings' },
-  { title: '¿Mis datos están respaldados?', body: 'En modo de prueba los datos se guardan en este dispositivo. En una cuenta conectada a Supabase, se sincronizan de forma privada. También puedes descargar un respaldo JSON desde Ajustes.', action: 'Ver opciones de respaldo', href: '/app/settings' },
+  { title: '¿Mis datos están respaldados?', body: 'En modo demo los datos se guardan en este dispositivo. En una cuenta NexoCheck, se sincronizan de forma privada. También puedes descargar un respaldo JSON desde Ajustes.', action: 'Ver opciones de respaldo', href: '/app/settings' },
 ];
 
 function positionKey(userId?: string) {

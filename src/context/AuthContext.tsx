@@ -3,11 +3,12 @@ import type { Session } from '@supabase/supabase-js';
 import type { AppUser, CountryCode, CurrencyCode } from '../types';
 import { DEVICE_TRIAL_CONSENT_VERSION, getDeviceIdentityHashes, clearPendingDeviceTrialConsent, hasDeviceTrialConsentForUser, hasPendingDeviceTrialConsent, recordDeviceTrialConsentForUser } from '../lib/deviceFingerprint';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import { DISPOSABLE_EMAIL_ERROR, isDisposableEmail } from '../lib/disposableEmail';
 
 const SESSION_KEY = 'nexochek.local-session';
 const GOOGLE_COUNTRY_KEY = 'nexochek.google-oauth-country';
 const PRODUCTION_APP_ORIGIN = 'https://nexochek.vercel.app';
-const SESSION_REPLACED_NOTICE = 'Tu sesión se cerró porque se inició otra en tu cuenta. Por seguridad, Nexochek permite una sesión activa a la vez.';
+const SESSION_REPLACED_NOTICE = 'Tu sesión se cerró porque se inició otra en tu cuenta. Por seguridad, NexoCheck permite una sola sesión activa.';
 const SESSION_TAKEN_OVER_NOTICE = 'Por seguridad, cerramos la sesión anterior de esta cuenta.';
 const SESSION_VALIDATION_ERROR = 'No pudimos verificar tu sesión con el servidor. Vuelve a iniciar sesión cuando tengas conexión.';
 
@@ -33,6 +34,8 @@ export interface DeviceTrial {
   startedAt: string | null;
   expiresAt: string | null;
   startedElsewhere: boolean;
+  remainingDays: number | null;
+  deviceRegistered: boolean;
 }
 
 type AuthResult = { error?: string; message?: string; confirmationRequired?: boolean };
@@ -112,11 +115,17 @@ function deviceTrialFromRpc(value: unknown): DeviceTrial | null {
   if (status !== 'active' && status !== 'paid' && status !== 'expired' && status !== 'used') return null;
   const startedAt = typeof record.started_at === 'string' ? record.started_at : null;
   const expiresAt = typeof record.expires_at === 'string' ? record.expires_at : null;
+  const rawRemainingDays = record.remaining_days;
+  const fallbackRemainingDays = expiresAt ? Math.max(0, Math.ceil((Date.parse(expiresAt) - Date.now()) / 86_400_000)) : null;
   return {
     status,
     startedAt,
     expiresAt,
     startedElsewhere: record.started_elsewhere === true,
+    remainingDays: typeof rawRemainingDays === 'number' && Number.isFinite(rawRemainingDays)
+      ? Math.max(0, Math.floor(rawRemainingDays))
+      : fallbackRemainingDays,
+    deviceRegistered: record.device_registered === true,
   };
 }
 
@@ -486,8 +495,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const signUp = async ({ name, identifier, password, country, referralCode, captchaToken }: { name: string; identifier: string; password: string; country: CountryCode; referralCode?: string; captchaToken?: string }): Promise<AuthResult> => {
-    const normalized = identifier.trim();
+    const normalized = identifier.trim().toLowerCase();
     if (!name.trim() || !normalized.includes('@') || password.length < 8) return { error: 'Ingresa tu correo electrónico y una contraseña de al menos 8 caracteres.' };
+    if (isDisposableEmail(normalized)) return { error: DISPOSABLE_EMAIL_ERROR };
     const client = supabase;
     if (client) {
       const { data, error } = await client.auth.signUp({
@@ -499,7 +509,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           ...(captchaToken ? { captchaToken } : {}),
         },
       });
-      if (error) return { error: error.message };
+      if (error) return { error: /disposable email/i.test(error.message) ? DISPOSABLE_EMAIL_ERROR : error.message };
       if (!data.session) return { confirmationRequired: true, message: 'Te enviamos un enlace para confirmar tu correo.' };
       const activation = await activateSession(data.session);
       if (!activation.active) return { error: activation.error || SESSION_VALIDATION_ERROR };

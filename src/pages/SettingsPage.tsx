@@ -54,7 +54,7 @@ function OptionalNumericSettingInput({ value, onCommit, ariaLabel, placeholder }
 }
 
 export default function SettingsPage() {
-  const { user, updateUser, signOutAll } = useAuth();
+  const { user, updateUser, signOutAll, trial } = useAuth();
   const { data, exchangeRates, updateSettings, setTheme, setSkin, exportBackup, exportCsv, resetDemo } = useFinance();
   const { settings } = data;
   const localCurrency = COUNTRIES[settings.country].currency;
@@ -308,7 +308,7 @@ export default function SettingsPage() {
       </section>
       <PaymentAdminSettings />
       <SecuritySeal />
-      <div className="settings-security"><ShieldCheck size={15} /><span>La seguridad de cuenta está gestionada por {user?.isDemo ? 'el almacenamiento local de este dispositivo' : 'Supabase Auth y políticas RLS'}.</span><Link to="/privacidad">Privacidad <ChevronDown size={12} /></Link>{!user?.isDemo && <button className="session-revoke-button" type="button" disabled={securityBusy} onClick={closeAllSessions}><LogOut size={13} />{securityBusy ? 'Cerrando…' : 'Cerrar sesiones activas'}</button>}{securityMessage && <span className="security-feedback" role="alert">{securityMessage}</span>}</div>
+      <div className="settings-security"><ShieldCheck size={15} /><span>{user?.isDemo ? 'La cuenta demo se guarda solo en este dispositivo.' : `La seguridad de tu cuenta NexoCheck se valida en el servidor, con una sola sesión activa${trial?.deviceRegistered ? ' y este equipo registrado como activo' : ''}${trial?.status === 'active' && trial.remainingDays !== null ? `. Te quedan ${trial.remainingDays} ${trial.remainingDays === 1 ? 'día' : 'días'} de prueba` : ''}.`}</span><Link to="/privacidad">Privacidad <ChevronDown size={12} /></Link>{!user?.isDemo && <button className="session-revoke-button" type="button" disabled={securityBusy} onClick={closeAllSessions}><LogOut size={13} />{securityBusy ? 'Cerrando…' : 'Cerrar sesiones activas'}</button>}{securityMessage && <span className="security-feedback" role="alert">{securityMessage}</span>}</div>
     </div></div>
 
   </>;
