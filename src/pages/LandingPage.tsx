@@ -271,10 +271,24 @@ export default function LandingPage() {
         </section>
 
         <section className="section how-section" id="como-funciona">
+          <div className="landing-container promo-video-feature">
+            <div className="promo-video-copy">
+              <span className="eyebrow eyebrow-on-light">CONOCE NEXOCHECK</span>
+              <h2 id="promo-video-title">Mira cómo funciona <span>NexoCheck.</span></h2>
+              <p>Un recorrido breve para descubrir cómo organizar ingresos, gastos y resultados de tu jornada.</p>
+              <span className="promo-video-duration"><Play size={13} fill="currentColor" /> 18 segundos · tú decides cuándo reproducir</span>
+            </div>
+            <div className="promo-video-frame">
+              <video width={640} height={360} controls playsInline preload="metadata" aria-label="Video promocional de NexoCheck">
+                <source src="/media/nexocheck-promo.mp4" type="video/mp4" />
+                Tu navegador no puede reproducir el video. <a href="/media/nexocheck-promo.mp4">Abre aquí el video de NexoCheck.</a>
+              </video>
+            </div>
+          </div>
           <div className="landing-container how-grid">
             <div className="how-copy">
               <span className="eyebrow eyebrow-on-light">FÁCIL DESDE EL PRIMER DÍA</span>
-              <h2>De cada movimiento<br /><span>a una jornada clara.</span></h2>
+              <h3>De cada movimiento<br /><span>a una jornada clara.</span></h3>
               <p>NexoCheck organiza lo que tú decides registrar. El dictado solo llena el formulario; revisas el monto y los detalles antes de guardar.</p>
               <Link className="button button-dark button-large" to="/registro">Crear una cuenta <ArrowRight size={16} /></Link>
               <div className="how-note"><LockKeyhole size={15} /> Tus registros se mantienen en tu espacio privado.</div>

@@ -40,6 +40,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  if (url.pathname === '/media/nexocheck-promo.mp4') return;
   if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/auth/')) return;
   event.respondWith(caches.match(request).then((cached) => {
     const fresh = fetch(request).then((response) => {
