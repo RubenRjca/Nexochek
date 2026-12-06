@@ -10,7 +10,6 @@ import './styles-enhancements.css';
 import './payment.css';
 import './skins.css';
 import './dashboard-reorder.css';
-import './daily-phrase-capsule.css';
 
 try {
   document.documentElement.dataset.theme = localStorage.getItem('nexochek.public-theme.v1') === 'light' ? 'light' : 'dark';

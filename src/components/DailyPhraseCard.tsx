@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Sparkles } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useFinance } from '../context/FinanceContext';
@@ -13,13 +13,6 @@ type PhraseAssetStatus = 'idle' | 'loading' | 'ready' | 'missing' | 'invalid' | 
 interface PhraseCursor {
   dateKey: string;
   index: number;
-}
-
-interface PhraseDragState {
-  pointerId: number;
-  startY: number;
-  originTop: number;
-  moved: boolean;
 }
 
 function phraseFromItem(value: unknown): string | undefined {
@@ -76,18 +69,6 @@ function dateIndex(dateKey: string, phrases: string[], previousIndex: number | n
   return index;
 }
 
-function clampCapsuleTop(top: number, capsuleHeight = 178) {
-  if (typeof window === 'undefined') return top;
-  const viewportHeight = Math.max(1, window.visualViewport?.height || window.innerHeight);
-  const maximum = Math.max(58, viewportHeight - Math.min(capsuleHeight, viewportHeight - 70) - 12);
-  return Math.max(58, Math.min(maximum, top));
-}
-
-function defaultCapsuleTop() {
-  if (typeof window === 'undefined') return 150;
-  return clampCapsuleTop(Math.round((window.visualViewport?.height || window.innerHeight) * 0.44));
-}
-
 function cursorForDate(cursor: PhraseCursor, dateKey: string, phrases: string[]): PhraseCursor {
   if (cursor.dateKey === dateKey) return cursor;
   return { dateKey, index: dateIndex(dateKey, phrases, cursor.index) };
@@ -101,25 +82,19 @@ function rotateCursor(cursor: PhraseCursor, dateKey: string, phrases: string[], 
   return next;
 }
 
-export function DailyPhraseCapsule({ enabled }: { enabled: boolean }) {
+export function DailyPhraseCard({ enabled }: { enabled: boolean }) {
   const { user } = useAuth();
   const { movementRegistrationPulse } = useFinance();
   const today = useCurrentDate();
   const todayKey = localDateKey(today);
   const ownerKey = user?.id || 'anonymous';
   const cursorStorageKey = `nexochek.daily-phrase-cursor.v1.${ownerKey}`;
-  const positionStorageKey = `nexochek.daily-phrase-position.v1.${ownerKey}`;
   const [phrases, setPhrases] = useState<string[]>([]);
   const [assetStatus, setAssetStatus] = useState<PhraseAssetStatus>('idle');
   const [cursor, setCursor] = useState<PhraseCursor | null>(null);
   const [loadedCursorKey, setLoadedCursorKey] = useState('');
-  const [top, setTop] = useState<number | null>(null);
-  const [expanded, setExpanded] = useState(false);
-  const capsuleRef = useRef<HTMLButtonElement>(null);
-  const drag = useRef<PhraseDragState | null>(null);
   const pendingRotations = useRef(0);
   const lastRegistrationPulse = useRef(movementRegistrationPulse);
-  const ignoreNextClick = useRef(false);
 
   useEffect(() => {
     if (!enabled) {
@@ -144,11 +119,7 @@ export function DailyPhraseCapsule({ enabled }: { enabled: boolean }) {
   }, [enabled]);
 
   useEffect(() => {
-    if (!enabled) {
-      setExpanded(false);
-      pendingRotations.current = 0;
-      return;
-    }
+    if (!enabled) pendingRotations.current = 0;
   }, [enabled]);
 
   useEffect(() => {
@@ -174,31 +145,6 @@ export function DailyPhraseCapsule({ enabled }: { enabled: boolean }) {
   }, [assetStatus, cursor, cursorStorageKey, enabled, loadedCursorKey, phrases.length]);
 
   useEffect(() => {
-    let savedTop: number | undefined;
-    try {
-      const saved = Number(localStorage.getItem(positionStorageKey));
-      if (Number.isFinite(saved) && saved > 0) savedTop = saved;
-    } catch { /* Use the default edge position. */ }
-    setTop(clampCapsuleTop(savedTop ?? defaultCapsuleTop(), capsuleRef.current?.offsetHeight || 54));
-  }, [positionStorageKey]);
-
-  useEffect(() => {
-    if (top === null) return;
-    try { localStorage.setItem(positionStorageKey, String(top)); }
-    catch { /* Position is still draggable until the page closes. */ }
-  }, [positionStorageKey, top]);
-
-  useEffect(() => {
-    const resize = () => setTop((current) => current === null ? null : clampCapsuleTop(current, capsuleRef.current?.offsetHeight || (expanded ? 178 : 54)));
-    window.addEventListener('resize', resize);
-    window.visualViewport?.addEventListener('resize', resize);
-    return () => {
-      window.removeEventListener('resize', resize);
-      window.visualViewport?.removeEventListener('resize', resize);
-    };
-  }, [expanded]);
-
-  useEffect(() => {
     const difference = movementRegistrationPulse - lastRegistrationPulse.current;
     lastRegistrationPulse.current = movementRegistrationPulse;
     if (!enabled || difference <= 0) return;
@@ -216,50 +162,8 @@ export function DailyPhraseCapsule({ enabled }: { enabled: boolean }) {
     setCursor((current) => current ? rotateCursor(current, todayKey, phrases, rotations) : current);
   }, [assetStatus, cursor, enabled, phrases, todayKey]);
 
-  useEffect(() => () => { drag.current = null; }, []);
-
-  const beginDrag = (event: ReactPointerEvent<HTMLButtonElement>) => {
-    if (event.button !== 0) return;
-    drag.current = { pointerId: event.pointerId, startY: event.clientY, originTop: top ?? defaultCapsuleTop(), moved: false };
-    event.currentTarget.setPointerCapture?.(event.pointerId);
-  };
-
-  const moveDrag = (event: ReactPointerEvent<HTMLButtonElement>) => {
-    const active = drag.current;
-    if (!active || active.pointerId !== event.pointerId) return;
-    const delta = event.clientY - active.startY;
-    if (Math.abs(delta) > 4) active.moved = true;
-    if (active.moved) {
-      event.preventDefault();
-      setTop(clampCapsuleTop(active.originTop + delta, capsuleRef.current?.offsetHeight || (expanded ? 178 : 54)));
-    }
-  };
-
-  const finishDrag = (event: ReactPointerEvent<HTMLButtonElement>) => {
-    if (drag.current?.pointerId !== event.pointerId) return;
-    if (drag.current.moved) {
-      ignoreNextClick.current = true;
-      window.setTimeout(() => { ignoreNextClick.current = false; }, 250);
-    }
-    drag.current = null;
-  };
-
-  const toggleExpanded = () => {
-    if (ignoreNextClick.current) {
-      ignoreNextClick.current = false;
-      return;
-    }
-    setExpanded((value) => !value);
-  };
-
-  const moveWithKeyboard = (event: ReactKeyboardEvent<HTMLButtonElement>) => {
-    if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
-    event.preventDefault();
-    const delta = event.key === 'ArrowUp' ? -18 : 18;
-    setTop((current) => clampCapsuleTop((current ?? defaultCapsuleTop()) + delta, capsuleRef.current?.offsetHeight || (expanded ? 178 : 54)));
-  };
-
   if (!enabled) return null;
+
   const phrase = cursor ? phrases[cursor.index] : undefined;
   const message = assetStatus === 'loading'
     ? 'Cargando las frases de hoy…'
@@ -270,27 +174,10 @@ export function DailyPhraseCapsule({ enabled }: { enabled: boolean }) {
         : assetStatus === 'count-mismatch'
           ? `El archivo original debe contener ${PHRASE_COUNT} frases.`
           : phrase || 'Preparando tu frase de hoy…';
-  const displayedPhrase = phrase || message;
-  const currentTop = top ?? defaultCapsuleTop();
 
-  return <button
-    ref={capsuleRef}
-    className={`daily-phrase-tab${expanded ? ' is-expanded' : ''}`}
-    style={{ top: currentTop }}
-    type="button"
-    title={expanded ? 'Toca para contraer la frase' : 'Toca para desplegar la frase diaria'}
-    aria-label={expanded ? `Contraer frase diaria: ${displayedPhrase}` : 'Mostrar frase diaria'}
-    aria-expanded={expanded}
-    onClick={toggleExpanded}
-    onPointerDown={beginDrag}
-    onPointerMove={moveDrag}
-    onPointerUp={finishDrag}
-    onPointerCancel={finishDrag}
-    onLostPointerCapture={finishDrag}
-    onKeyDown={moveWithKeyboard}
-  >
-    {expanded
-      ? <span className="daily-phrase-tab-text" role="status" aria-live="polite">{displayedPhrase}</span>
-      : <span className="daily-phrase-tab-label"><Sparkles size={15} aria-hidden="true" /><span>Frase</span></span>}
-  </button>;
+  return <div className="sidebar-tip sidebar-daily-phrase" role="region" aria-label="Frase del día">
+    <div className="tip-icon" aria-hidden="true"><Sparkles size={17} /></div>
+    <strong>Frase del día</strong>
+    <p aria-live="polite">{phrase || message}</p>
+  </div>;
 }

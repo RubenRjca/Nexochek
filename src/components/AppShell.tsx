@@ -7,7 +7,7 @@ import { HelpAssistant } from './HelpAssistant';
 import { InstallAppNotice } from './InstallAppNotice';
 import { NotificationCenter } from './NotificationCenter';
 import { QuickWindow, type QuickWindowMode } from './QuickWindow';
-import { DailyPhraseCapsule } from './DailyPhraseCapsule';
+import { DailyPhraseCard } from './DailyPhraseCard';
 import { useAuth } from '../context/AuthContext';
 import { useFinance } from '../context/FinanceContext';
 import { useBackDismissal, useBackNavigation } from '../context/BackButtonContext';
@@ -177,6 +177,7 @@ export function AppShell() {
           <button className="sidebar-link sidebar-share-button" type="button" aria-label="Compartir app" disabled={referralCodeLoading} onClick={() => { void shareApp(); }}><Share2 size={18} strokeWidth={1.9} /><span>Compartir app</span></button>
         </nav>
         <div className="sidebar-grow" />
+        <DailyPhraseCard enabled={data.settings.dailyPhrasesEnabled} />
         <div className="sidebar-tip"><div className="tip-icon"><Activity size={17} /></div><strong>Un día a la vez.</strong><p>Un registro pequeño hoy te da claridad mañana.</p></div>
         <div className="sidebar-bottom"><div className="sync-status"><span className={`sync-dot${data.pendingSyncIds.length || data.pendingDeleteIds.length ? ' sync-pending' : ''}`} /><span>{user?.isDemo ? 'Guardado en este dispositivo' : data.pendingSyncIds.length || data.pendingDeleteIds.length ? 'Cambios por sincronizar' : 'Datos sincronizados'}</span></div><p>© Nexochek · Tu jornada, tus números.</p></div>
       </aside>
@@ -196,7 +197,6 @@ export function AppShell() {
         {navItems.map(({ to, label, icon: Icon, end }) => <NavLink key={to} to={to} end={end} replace={hasBackDismissals} onClick={() => { setMenuOpen(false); setAccountOpen(false); }} className={({ isActive }) => `mobile-nav-item${isActive ? ' active' : ''}`}><Icon size={18} /><span>{label}</span></NavLink>)}
       </nav>
       <QuickWindow mode={quickMode} onModeChange={setQuickMode} />
-      <DailyPhraseCapsule enabled={data.settings.dailyPhrasesEnabled} />
       {shareFeedback && <div className="app-share-toast" role="status" aria-live="polite">{shareFeedback}</div>}
       <HelpAssistant />
       {menuOpen && <div className="mobile-only-help"><CircleHelp size={14} /> Centro de ayuda</div>}

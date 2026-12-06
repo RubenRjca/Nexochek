@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { useFinance } from '../context/FinanceContext';
 import { SecuritySeal } from '../components/SecuritySeal';
 import { PaymentAdminSettings } from '../components/PaymentAdminSettings';
+import { SettingsNoticePreferences } from '../components/SettingsNoticePreferences';
 import { COUNTRIES, REFERRAL_BONUS_DAYS, platformsForCountry } from '../data/defaults';
 import { convertCurrencyAmount, countWorkdays, formatMoney, formatShortDate, getReferenceRate } from '../lib/format';
 import { CONFIRMATION_SOUND_OPTIONS, isConfirmationSound, playConfirmationSound } from '../lib/confirmationSound';
@@ -300,9 +301,10 @@ export default function SettingsPage() {
           </div>
           <div className="settings-preference-row">
             <span className="settings-preference-icon settings-preference-sparkle"><Sparkles size={17} /></span>
-            <span className="settings-preference-copy"><strong>Frases diarias</strong><small>Cápsula opcional, minimizable y movible por el borde. Usa el archivo original de frases del proyecto.</small></span>
+            <span className="settings-preference-copy"><strong>Frases diarias</strong><small>Frase del día en el menú lateral. Usa el archivo original de frases del proyecto.</small></span>
             <button className={`preference-switch${settings.dailyPhrasesEnabled ? ' is-on' : ''}`} type="button" role="switch" aria-checked={settings.dailyPhrasesEnabled} aria-label="Mostrar frases diarias" onClick={() => updateSettings({ dailyPhrasesEnabled: !settings.dailyPhrasesEnabled })}><span /></button>
           </div>
+          <SettingsNoticePreferences />
         </div>
         <div className="settings-inline-notice"><Globe2 size={14} /> Nexochek está optimizada para móvil, tablet, laptop, PC y pantallas grandes.</div>
       </section>
