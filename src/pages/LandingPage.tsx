@@ -42,6 +42,7 @@ type LandingPlan = {
 };
 
 const initialPlans: LandingPlan[] = plans.map((plan) => ({ ...plan }));
+const promotionalVideoSrc = '/media/nexocheck-promo.mp4?v=750520d8c3b2';
 const planNextPath = '/app/activate#paquetes';
 const planSignupPath = `/registro?next=${encodeURIComponent(planNextPath)}`;
 
@@ -280,8 +281,8 @@ export default function LandingPage() {
             </div>
             <div className="promo-video-frame">
               <video width={640} height={360} controls playsInline preload="metadata" aria-label="Video promocional de NexoCheck">
-                <source src="/media/nexocheck-promo.mp4" type="video/mp4" />
-                Tu navegador no puede reproducir el video. <a href="/media/nexocheck-promo.mp4">Abre aquí el video de NexoCheck.</a>
+                <source src={promotionalVideoSrc} type="video/mp4" />
+                Tu navegador no puede reproducir el video. <a href={promotionalVideoSrc}>Abre aquí el video de NexoCheck.</a>
               </video>
             </div>
           </div>
