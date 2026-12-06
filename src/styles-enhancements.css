@@ -452,20 +452,6 @@ body,
   min-height: clamp(164px, 22dvh, 220px);
 }
 
-.today-financial-summary {
-  width: 100%;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-template-rows: auto;
-  gap: 9px;
-  margin-top: 15px;
-}
-
-.today-financial-summary .overview-stat {
-  min-width: 0;
-  min-height: 86px;
-  grid-column: auto;
-}
-
 .sidebar-share-button {
   width: 100%;
   appearance: none;
@@ -520,16 +506,6 @@ body,
 
   .today-net-section .net-card {
     min-height: clamp(155px, 28dvh, 190px);
-  }
-
-  .today-financial-summary {
-    gap: 7px;
-    margin-top: 10px;
-  }
-
-  .today-financial-summary .overview-stat {
-    min-height: 70px;
-    padding: 9px;
   }
 
   .app-share-toast {
@@ -616,11 +592,9 @@ body,
 .quick-company-panel .panel-heading { align-items: center; margin-bottom: 13px; }
 .quick-company-panel .panel-kicker,
 .quick-entry-panel .panel-kicker,
-.today-weekly-panel .panel-kicker,
-.today-section-heading .panel-kicker { font-size: 10px; letter-spacing: .12em; }
+.today-weekly-panel .panel-kicker { font-size: 10px; letter-spacing: .12em; }
 .quick-company-panel .panel-heading h2,
 .quick-entry-panel .quick-entry-heading h2,
-.today-section-heading h2,
 .today-weekly-panel .panel-heading h2 { font-size: 19px; }
 .quick-company-panel .panel-action { min-height: 40px; font-size: 13px; }
 .company-tabs { display: flex; gap: 9px; max-width: 100%; overflow-x: auto; padding: 2px 1px 10px; scrollbar-width: thin; scrollbar-color: rgba(126,116,214,.34) transparent; overscroll-behavior-inline: contain; touch-action: pan-x pan-y; -webkit-overflow-scrolling: touch; }
@@ -734,6 +708,13 @@ body,
 .today-company-kpis > div > span { overflow: hidden; color: #aab6ca; font-size: 11px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .today-company-kpis > div > strong { display: flex; align-items: center; gap: 5px; overflow: hidden; color: #f7f8fc; font-size: 16px; font-weight: 760; text-overflow: ellipsis; white-space: nowrap; }
 .today-company-kpis > div > strong svg { flex: 0 0 auto; color: var(--company-color); }
+.today-company-financial-breakdown { position: relative; z-index: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; margin-top: 9px; }
+.today-company-financial-kpi { display: flex; min-width: 0; min-height: 61px; flex-direction: column; justify-content: center; gap: 7px; padding: 9px 12px; border: 1px solid rgba(205,215,235,.13); border-radius: 11px; background: rgba(255,255,255,.045); }
+.today-company-financial-kpi > span { overflow: hidden; color: #aab6ca; font-size: 11px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.today-company-financial-kpi > strong { overflow: hidden; color: #f7f8fc; font-size: 16px; font-weight: 760; text-overflow: ellipsis; white-space: nowrap; }
+.today-company-financial-kpi--digital > strong { color: #c8c0ff; }
+.today-company-financial-kpi--cash > strong { color: #86e2be; }
+.today-company-financial-kpi--expenses > strong { color: #ffb09c; }
 .today-goal-progress { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 8px; margin-top: 17px; }
 .today-goal-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: #c1c9d8; font-size: 12px; }
 .today-goal-heading > span { display: inline-flex; align-items: center; gap: 6px; }
@@ -761,21 +742,6 @@ body,
 .today-activity-panel .movement-actions .movement-delete { width: 34px; height: 34px; }
 .today-activity-panel .empty-state strong { font-size: 15px; }
 .today-activity-panel .empty-state p { font-size: 13px; }
-.today-financial-section { margin-top: 17px; padding: 18px; border: 1px solid var(--line); border-radius: 15px; background: var(--surface); box-shadow: var(--shadow-small); }
-.today-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.today-section-heading .panel-kicker { margin-bottom: 5px; }
-.today-section-heading h2 { margin: 0; color: var(--text); font-size: 19px; font-weight: 720; letter-spacing: -.035em; }
-.today-all-count { flex: 0 0 auto; padding: 7px 10px; color: var(--muted-strong); border: 1px solid var(--line); border-radius: 999px; background: var(--surface-soft); font-size: 12px; font-weight: 700; }
-.today-financial-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto; gap: 9px; margin-top: 13px; }
-.today-financial-summary .overview-stat { min-width: 0; min-height: 82px; grid-column: auto; gap: 10px; padding: 12px; }
-.today-financial-summary .overview-stat-icon { width: 35px; height: 35px; flex: 0 0 auto; }
-.today-financial-summary .overview-stat > div:last-child { min-width: 0; gap: 5px; }
-.today-financial-summary .overview-stat > div:last-child > span { font-size: 12px; }
-.today-financial-summary .overview-stat strong { overflow: hidden; font-size: clamp(14px, 2.2vw, 18px); text-overflow: ellipsis; white-space: nowrap; }
-.today-all-net { display: flex; min-height: 44px; align-items: center; gap: 8px; margin-top: 10px; padding: 0 12px; color: #278267; border: 1px solid rgba(74,166,132,.2); border-radius: 10px; background: rgba(74,166,132,.065); font-size: 12px; }
-.today-all-net svg { color: #40a07f; }
-.today-all-net strong { margin-left: auto; color: var(--text); font-size: 15px; }
-
 .today-weekly-panel { --company-color: #7568dc; margin-top: 17px; padding: 19px; }
 .today-weekly-panel .panel-heading { align-items: flex-start; }
 .today-weekly-panel .panel-kicker { display: flex; align-items: center; gap: 6px; }
@@ -829,7 +795,6 @@ body,
   .quick-company-panel { padding: 15px; }
   .quick-company-panel .panel-heading h2,
   .quick-entry-panel .quick-entry-heading h2,
-  .today-section-heading h2,
   .today-weekly-panel .panel-heading h2 { font-size: 18px; }
   .company-tab { min-width: 135px; min-height: 57px; padding: 7px 9px; }
   .company-tab-copy strong { max-width: 110px; font-size: 12px; }
@@ -852,6 +817,10 @@ body,
   .today-company-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .today-company-kpis > div { min-height: 62px; }
   .today-company-summary { padding: 17px; }
+  .today-company-financial-breakdown { gap: 7px; margin-top: 8px; }
+  .today-company-financial-kpi { min-height: 57px; gap: 6px; padding: 8px 9px; }
+  .today-company-financial-kpi > span { font-size: 9px; }
+  .today-company-financial-kpi > strong { font-size: clamp(10px, 2.8vw, 14px); }
   .today-activity-panel .movement-row { min-height: 75px; gap: 7px; }
   .today-activity-panel .movement-icon { width: 34px; height: 34px; }
   .today-activity-panel .movement-title-row > strong { max-width: 180px; font-size: 13px; }
@@ -861,12 +830,6 @@ body,
   .today-activity-panel .movement-amount { font-size: 12px; }
   .today-activity-panel .movement-action,
   .today-activity-panel .movement-actions .movement-delete { width: 29px; height: 31px; }
-  .today-financial-section { padding: 15px; }
-  .today-financial-summary { gap: 7px; }
-  .today-financial-summary .overview-stat { min-height: 75px; gap: 8px; padding: 9px; }
-  .today-financial-summary .overview-stat-icon { width: 31px; height: 31px; }
-  .today-financial-summary .overview-stat > div:last-child > span { font-size: 11px; }
-  .today-financial-summary .overview-stat strong { font-size: clamp(13px, 3.3vw, 16px); }
   .today-weekly-panel { padding: 15px; }
   .today-weekly-chart { height: 194px; gap: 4px; margin-top: 13px; }
   .today-weekly-rail { width: min(34px, 72%); }
@@ -912,6 +875,10 @@ body,
   .today-company-kpis > div { min-height: 59px; padding: 8px; }
   .today-company-kpis > div > span { font-size: 10px; }
   .today-company-kpis > div > strong { font-size: 14px; }
+  .today-company-financial-breakdown { gap: 6px; margin-top: 7px; }
+  .today-company-financial-kpi { min-height: 53px; gap: 5px; padding: 7px; }
+  .today-company-financial-kpi > span { font-size: 8px; }
+  .today-company-financial-kpi > strong { font-size: clamp(9px, 3vw, 12px); }
   .today-goal-heading { font-size: 11px; }
   .today-goal-progress > small { font-size: 10px; }
   .today-activity-panel { padding: 13px; }
@@ -928,16 +895,6 @@ body,
   .today-activity-panel .movement-amount { max-width: 106px; font-size: 11px; }
   .today-activity-panel .movement-action,
   .today-activity-panel .movement-actions .movement-delete { width: 25px; height: 28px; }
-  .today-section-heading { align-items: flex-start; }
-  .today-section-heading h2 { font-size: 17px; }
-  .today-section-heading .panel-kicker { font-size: 9px; }
-  .today-all-count { padding: 6px 8px; font-size: 10px; }
-  .today-financial-summary .overview-stat { min-height: 71px; }
-  .today-financial-summary .overview-stat-icon { width: 28px; height: 28px; }
-  .today-financial-summary .overview-stat > div:last-child > span { font-size: 10px; }
-  .today-financial-summary .overview-stat strong { font-size: 12px; }
-  .today-all-net { font-size: 11px; }
-  .today-all-net strong { font-size: 13px; }
   .today-weekly-panel .panel-heading h2 { font-size: 17px; }
   .today-weekly-panel .panel-heading p { font-size: 10px; }
   .today-weekly-scope { min-height: 31px; padding-inline: 8px; font-size: 10px; }
@@ -1115,8 +1072,7 @@ body,
 .today-card-grip:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 42%, transparent); outline-offset: 2px; }
 .today-card-grip:active { cursor: grabbing; }
 .today-dashboard-card > .panel > .panel-heading,
-.today-dashboard-card > .quick-entry-panel .quick-entry-heading,
-.today-dashboard-card .today-section-heading { padding-right: 29px; }
+.today-dashboard-card > .quick-entry-panel .quick-entry-heading { padding-right: 29px; }
 .today-dashboard-card > .today-net-section .today-company-summary .net-card-top { padding-right: 29px; }
 .today-dashboard-card.is-drop-before::before { top: 1px; }
 .today-dashboard-card[data-today-card="net"] .today-card-handlebar { top: 1px; right: 1px; }

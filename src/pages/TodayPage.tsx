@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
-import { ArrowDownLeft, ArrowRight, ArrowUpRight, Banknote, Building2, CalendarDays, CreditCard, Footprints, GripVertical, RotateCcw, Settings2, Star, Target, TrendingUp } from 'lucide-react';
+import { ArrowRight, Building2, CalendarDays, Footprints, GripVertical, RotateCcw, Settings2, Star, Target } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { MovementForm, type MovementDraft } from '../components/MovementForm';
 import { MovementList } from '../components/MovementList';
@@ -15,7 +15,7 @@ import type { Movement, MovementType, Platform } from '../types';
 const ALL_COMPANIES = 'all';
 const ALL_COMPANIES_COLOR = '#7568dc';
 const WEEKDAY_LABELS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
-const DEFAULT_TODAY_CARD_ORDER = ['companies', 'entry', 'net', 'activity', 'financial', 'weekly'] as const;
+const DEFAULT_TODAY_CARD_ORDER = ['companies', 'entry', 'net', 'activity', 'weekly'] as const;
 type TodayCardId = typeof DEFAULT_TODAY_CARD_ORDER[number];
 type DropSide = 'before' | 'after';
 const TODAY_CARD_LABELS: Record<TodayCardId, string> = {
@@ -23,7 +23,6 @@ const TODAY_CARD_LABELS: Record<TodayCardId, string> = {
   entry: 'registro rápido',
   net: 'ganancia libre',
   activity: 'actividad de hoy',
-  financial: 'ingresos y gastos',
   weekly: 'rendimiento semanal',
 };
 
@@ -107,7 +106,6 @@ export default function TodayPage() {
     ? todayMovements.filter((movement) => movement.platformId === selectedPlatform.id)
     : todayMovements, [selectedPlatform, todayMovements]);
   const dailySummary = useMemo(() => sumMovements(visibleMovements, data.settings), [visibleMovements, data.settings]);
-  const overallSummary = useMemo(() => sumMovements(todayMovements, data.settings), [todayMovements, data.settings]);
   const accumulatedWorkdays = useMemo(() => countWorkdays(data.movements), [data.movements]);
   const orderedPlatforms = useMemo(() => [...data.settings.platforms].sort((a, b) => Number(Boolean(b.favorite)) - Number(Boolean(a.favorite))), [data.settings.platforms]);
   const platformMovementCounts = useMemo(() => todayMovements.reduce((counts, movement) => {
@@ -352,6 +350,20 @@ export default function TodayPage() {
           <span>Reserva de mantenimiento <strong>{formatMoney(dailySummary.maintenanceReserve, data.settings.currency)}</strong></span>
           <span>Jornadas acumuladas <strong>{accumulatedWorkdays}</strong></span>
         </div>
+        <div className="today-company-financial-breakdown" role="group" aria-label="Desglose de ingresos y gastos de hoy">
+          <div className="today-company-financial-kpi today-company-financial-kpi--digital">
+            <span>Ingreso digital</span>
+            <strong>{formatMoney(dailySummary.digitalIncome, data.settings.currency)}</strong>
+          </div>
+          <div className="today-company-financial-kpi today-company-financial-kpi--cash">
+            <span>Ingreso efectivo</span>
+            <strong>{formatMoney(dailySummary.cashIncome, data.settings.currency)}</strong>
+          </div>
+          <div className="today-company-financial-kpi today-company-financial-kpi--expenses">
+            <span>Gastos anotados</span>
+            <strong>{formatMoney(dailySummary.expenses, data.settings.currency)}</strong>
+          </div>
+        </div>
         <div className="today-goal-progress">
           <div className="today-goal-heading"><span><Target size={15} />{selectedPlatform && usesPlatformGoal ? `Meta de ${selectedPlatform.name}` : 'Meta diaria general'}{hasDailyGoal ? ` · ${formatMoney(dailyGoal, data.settings.currency)}` : ''}</span><strong>{hasDailyGoal ? `${displayedGoalProgress}%` : 'Sin meta'}</strong></div>
           <div className="today-goal-track" role="progressbar" aria-label={`Progreso hacia ${selectedPlatform && usesPlatformGoal ? `la meta de ${selectedPlatform.name}` : 'la meta diaria general'}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, displayedGoalProgress)} aria-valuetext={hasDailyGoal ? `${displayedGoalProgress}% de ${formatMoney(dailyGoal, data.settings.currency)}` : 'Sin meta diaria configurada'}><span style={{ width: `${goalProgressWidth}%`, backgroundColor: activeColor }} /></div>
@@ -366,17 +378,6 @@ export default function TodayPage() {
         <Link className="panel-action" to="/app/history" replace={hasBackDismissals}>Ver historial <ArrowRight size={14} /></Link>
       </div>
       <MovementList movements={visibleMovements} settings={data.settings} onEdit={editMovement} onRemove={removeMovement} />
-    </section>,
-    financial: <section className="today-financial-section" aria-label="Totales generales de todas las empresas">
-      <div className="today-section-heading"><div><span className="panel-kicker">CONSOLIDADO GENERAL · TODAS LAS EMPRESAS</span><h2>Ingresos y gastos de hoy</h2></div><span className="today-all-count">{todayMovements.length} {todayMovements.length === 1 ? 'movimiento' : 'movimientos'}</span></div>
-      <div className="overview-side overview-side-clean today-financial-summary">
-        <article className="overview-stat"><div className="overview-stat-icon stat-indigo"><CreditCard size={18} /></div><div><span>Ingreso digital</span><strong>{formatMoney(overallSummary.digitalIncome, data.settings.currency)}</strong></div></article>
-        <article className="overview-stat"><div className="overview-stat-icon stat-mint"><Banknote size={18} /></div><div><span>Ingreso efectivo</span><strong>{formatMoney(overallSummary.cashIncome, data.settings.currency)}</strong></div></article>
-        <article className="overview-stat"><div className="overview-stat-icon stat-indigo"><ArrowDownLeft size={18} /></div><div><span>Ingresos + propina</span><strong>{formatMoney(overallSummary.gross + overallSummary.tips, data.settings.currency)}</strong></div></article>
-        <article className="overview-stat"><div className="overview-stat-icon stat-coral"><ArrowUpRight size={18} /></div><div><span>Gastos anotados</span><strong>{formatMoney(overallSummary.expenses, data.settings.currency)}</strong></div></article>
-        <article className="overview-stat"><div className="overview-stat-icon stat-coral"><TrendingUp size={18} /></div><div><span>Reserva mantenimiento</span><strong>{formatMoney(overallSummary.maintenanceReserve, data.settings.currency)}</strong></div></article>
-      </div>
-      <div className="today-all-net"><TrendingUp size={16} /><span>Ganancia libre real general</span><strong>{formatMoney(overallSummary.net, data.settings.currency)}</strong></div>
     </section>,
     weekly: <section className="panel today-weekly-panel" style={activeAccentStyle} aria-label={`Rendimiento de la semana calendario desde ${WEEKDAY_LABELS[weekStartsOn]} a ${WEEKDAY_LABELS[(weekStartsOn + 6) % 7]}; ciclo de meta de ${data.settings.weekCycleDays} días`}>
       <div className="panel-heading">
