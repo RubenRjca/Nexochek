@@ -1,9 +1,8 @@
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type FormEvent, type PointerEvent } from 'react';
-import { createPortal } from 'react-dom';
-import { ArrowDownLeft, ArrowUpRight, Bike, Check, ChevronDown, CircleHelp, Clock3, Mic, MicOff, Package, Plus, SquarePen, X } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, Bike, Check, ChevronDown, CircleHelp, Clock3, Mic, MicOff, Package, Plus } from 'lucide-react';
 import { useMobileKeypad } from '../hooks/useMobileKeypad';
 import { formatMoney } from '../lib/format';
-import { parseQuickVoiceEntry } from '../lib/quickEntryVoice';
+import { matchQuickVoicePlatformChoice, parseQuickVoiceEntry, type QuickVoicePlatformChoice } from '../lib/quickEntryVoice';
 import { paymentMethodLabel, paymentOptions } from '../lib/paymentMethods';
 import type { Movement, PaymentMethod, UserSettings } from '../types';
 import type { FinanceSyncStatus } from '../context/FinanceContext';
@@ -12,8 +11,6 @@ import { NumericKeypad } from './NumericKeypad';
 
 const expenseCategories = ['Combustible', 'Peaje', 'Alimentación', 'Mantenimiento', 'Otro'];
 const SUGGESTION_WINDOW_MS = 90 * 24 * 60 * 60 * 1000;
-const VOICE_WIDGET_STORAGE_KEY = 'nexochek.voice-widget.enabled.v1';
-type VoiceCaptureSource = 'form' | 'widget';
 
 interface SpeechRecognitionAlternativeLike { transcript: string }
 interface SpeechRecognitionResultLike extends ArrayLike<SpeechRecognitionAlternativeLike> {}
@@ -32,7 +29,6 @@ interface SpeechRecognitionLike {
 type SpeechRecognitionConstructor = new () => SpeechRecognitionLike;
 
 interface VoiceCaptureState {
-  source: VoiceCaptureSource;
   transcript: string;
   handled: boolean;
   failed: boolean;
@@ -57,10 +53,17 @@ function readableAmount(amount: number, currency: UserSettings['currency']) {
   return formatMoney(amount, currency, { decimals: Number.isInteger(amount) ? 0 : 2 });
 }
 
-function readVoiceWidgetPreference() {
-  if (typeof window === 'undefined') return false;
-  try { return window.localStorage.getItem(VOICE_WIDGET_STORAGE_KEY) === 'true'; }
-  catch { return false; }
+function isPlatformChoiceOnly(remainingText: string) {
+  return !remainingText
+    .replace(/\b(?:quiero|selecciona|seleccionar|selecciono|elige|elijo|escoge|escojo|usa|usar|empresa|compania|canal|opcion|registro|registrar|por|favor|a|al|la|el|de|del|en|para)\b/g, ' ')
+    .replace(/[^a-z0-9]/g, ' ')
+    .trim();
+}
+
+function platformChoiceQuestion(choices: QuickVoicePlatformChoice[]) {
+  return choices.length === 2
+    ? `¿${choices[0].name} o ${choices[1].name}?`
+    : '¿Cuál empresa deseas usar?';
 }
 
 function speechErrorMessage(code: string) {
@@ -111,12 +114,7 @@ export function QuickMovementEntry({
   const [feedback, setFeedback] = useState('');
   const [voicePreview, setVoicePreview] = useState('');
   const [voiceListening, setVoiceListening] = useState(false);
-  const [voiceSource, setVoiceSource] = useState<VoiceCaptureSource | null>(null);
-  const [voiceLiveText, setVoiceLiveText] = useState('');
-  const [voiceWidgetEnabled, setVoiceWidgetEnabled] = useState(readVoiceWidgetPreference);
-  const [voiceWidgetOpen, setVoiceWidgetOpen] = useState(false);
-  const [voiceWidgetTranscript, setVoiceWidgetTranscript] = useState('');
-  const [voiceWidgetError, setVoiceWidgetError] = useState('');
+  const [pendingPlatformChoices, setPendingPlatformChoices] = useState<QuickVoicePlatformChoice[]>([]);
   const activePlatform = settings.platforms.find((platform) => platform.id === platformId) || settings.platforms[0];
   const activePlatformId = activePlatform?.id || 'particular';
   const accentColor = activePlatform?.color || '#7164d8';
@@ -170,11 +168,6 @@ export function QuickMovementEntry({
     if (!methods.some((method) => method.id === paymentMethod)) setPaymentMethod('cash');
   }, [methods, paymentMethod]);
 
-  useEffect(() => {
-    try { window.localStorage.setItem(VOICE_WIDGET_STORAGE_KEY, voiceWidgetEnabled ? 'true' : 'false'); }
-    catch { /* The preference remains usable for this visit when storage is unavailable. */ }
-  }, [voiceWidgetEnabled]);
-
   useEffect(() => () => {
     const recognition = recognitionRef.current;
     recognitionRef.current = null;
@@ -191,7 +184,6 @@ export function QuickMovementEntry({
     setError('');
     setFeedback('');
     setVoicePreview('');
-    setVoiceWidgetError('');
   };
   const changeAmount = (value: string) => {
     setAmount(value);
@@ -203,6 +195,7 @@ export function QuickMovementEntry({
   };
   const changeEntryPlatform = (nextPlatformId: string) => {
     onPlatformChange(nextPlatformId);
+    setPendingPlatformChoices([]);
     clearMessages();
   };
   const toggleTip = () => {
@@ -211,15 +204,29 @@ export function QuickMovementEntry({
     clearMessages();
   };
 
-  const applyVoiceTranscript = (rawTranscript: string, source: VoiceCaptureSource) => {
+  const choosePendingPlatform = (choice: QuickVoicePlatformChoice) => {
+    onPlatformChange(choice.platformId);
+    setPendingPlatformChoices([]);
+    setError('');
+    setVoicePreview(`Empresa: ${choice.name} · Toca Guardar para confirmar el movimiento.`);
+    setFeedback(`Empresa seleccionada: ${choice.name}. Revisa los datos y toca Guardar para confirmar.`);
+  };
+
+  const applyVoiceTranscript = (rawTranscript: string) => {
     const transcript = rawTranscript.trim();
+    const pendingSelection = matchQuickVoicePlatformChoice(transcript, pendingPlatformChoices);
+    if (pendingSelection && isPlatformChoiceOnly(pendingSelection.remainingText)) {
+      const choice = pendingPlatformChoices.find((item) => item.platformId === pendingSelection.platformId);
+      if (choice) choosePendingPlatform(choice);
+      return;
+    }
+
     const parsed = parseQuickVoiceEntry(transcript, settings, activePlatformId, type);
     if (!parsed) {
       const message = 'No reconocí datos para registrar. Prueba con «me gasté 8 en gasolina», «servicio de 12 en Uber» o «12 más 5 de propina».';
       setError(message);
       setFeedback('');
       setVoicePreview('');
-      if (source === 'widget') setVoiceWidgetError(message);
       return;
     }
 
@@ -232,7 +239,13 @@ export function QuickMovementEntry({
     const nextCategory = parsed.type === 'expense' ? parsed.category || expenseCategories[0] : category;
     const nextEncomienda = parsed.encomienda ? true : encomienda;
     const nextPaymentMethod = parsed.paymentMethod || paymentMethod;
-    const nextPlatformId = parsed.platformId || activePlatformId;
+    const nextPlatformId = parsed.platformId || pendingSelection?.platformId || activePlatformId;
+    const nextPlatformChoices = parsed.platformChoices?.length
+      ? parsed.platformChoices
+      : parsed.platformId || pendingSelection
+        ? []
+        : pendingPlatformChoices;
+    const needsPlatformChoice = nextPlatformChoices.length > 0;
     setType(nextType);
     setAmount(nextAmount);
     setTip(nextTip);
@@ -242,14 +255,14 @@ export function QuickMovementEntry({
     setCategory(nextCategory);
     setEncomienda(nextEncomienda);
     setPaymentMethod(nextPaymentMethod);
-    if (parsed.platformId) onPlatformChange(parsed.platformId);
+    setPendingPlatformChoices(nextPlatformChoices);
+    if (nextPlatformId !== activePlatformId && !needsPlatformChoice) onPlatformChange(nextPlatformId);
     setError('');
-    setVoiceWidgetError('');
 
     const matchedPlatform = settings.platforms.find((platform) => platform.id === nextPlatformId);
     const detectedDetails = [
       `${nextType === 'income' ? 'Ingreso' : 'Gasto'}${parsed.amount !== undefined ? ` ${readableAmount(parsed.amount, settings.currency)}` : ' · monto pendiente'}`,
-      matchedPlatform ? `Registrar en ${matchedPlatform.name}` : '',
+      needsPlatformChoice ? 'Empresa pendiente de elegir' : matchedPlatform ? `Registrar en ${matchedPlatform.name}` : '',
       nextType === 'expense' ? nextCategory : '',
       parsed.tip !== undefined ? `propina ${readableAmount(parsed.tip, settings.currency)}` : '',
       parsed.km !== undefined ? `${parsed.km} km` : '',
@@ -261,58 +274,44 @@ export function QuickMovementEntry({
       ? `Cálculo: ${parsed.calculation} = ${readableAmount(parsed.amount, settings.currency)}. `
       : '';
     const amountMissing = !nextAmount.trim();
-    const nextStep = amountMissing
-      ? 'Completa el monto y toca Guardar para confirmar.'
-      : 'Revisa los datos y toca Guardar para confirmar.';
+    const nextStep = needsPlatformChoice
+      ? 'Elige la modalidad, revisa los datos y toca Guardar para confirmar.'
+      : amountMissing
+        ? 'Completa el monto y toca Guardar para confirmar.'
+        : 'Revisa los datos y toca Guardar para confirmar.';
     const keypadPreview = [
       parsed.calculation && parsed.amount !== undefined ? `${parsed.calculation} = ${readableAmount(parsed.amount, settings.currency)}` : '',
       detectedDetails,
+      needsPlatformChoice ? platformChoiceQuestion(nextPlatformChoices) : '',
       amountMissing ? 'Monto pendiente' : 'Toca Guardar para confirmar',
     ].filter(Boolean).join(' · ');
     setVoicePreview(keypadPreview);
     setFeedback(`Dictado: «${transcript}». ${calculationCopy}${detectedDetails ? `${detectedDetails}. ` : ''}${nextStep}`);
-    if (source === 'widget') {
-      setVoiceWidgetTranscript(transcript);
-      setVoiceWidgetOpen(true);
-    } else {
-      setVoiceWidgetTranscript('');
-    }
   };
 
-  const startVoiceEntry = (source: VoiceCaptureSource = 'form') => {
+  const startVoiceEntry = () => {
     if (recognitionRef.current) {
-      if (voiceCaptureRef.current?.source === source) {
-        recognitionRef.current.stop();
-        return;
-      }
-      const message = 'Detén el dictado actual antes de cambiar de micrófono.';
-      setError(message);
-      if (source === 'widget') setVoiceWidgetError(message);
+      recognitionRef.current.stop();
       return;
     }
     const Recognition = speechRecognitionConstructor();
     if (!Recognition) {
-      const message = 'Este navegador no admite el dictado por voz. Puedes escribir el movimiento manualmente.';
-      setError(message);
-      if (source === 'widget') setVoiceWidgetError(message);
+      setError('Este navegador no admite el dictado por voz. Puedes escribir el movimiento manualmente.');
       return;
     }
     if (typeof window !== 'undefined' && !window.isSecureContext) {
-      const message = 'El dictado requiere una conexión segura. Abre Nexochek mediante HTTPS y vuelve a intentarlo.';
-      setError(message);
-      if (source === 'widget') setVoiceWidgetError(message);
+      setError('El dictado requiere una conexión segura. Abre Nexochek mediante HTTPS y vuelve a intentarlo.');
       return;
     }
 
     const recognition = new Recognition();
-    const capture: VoiceCaptureState = { source, transcript: '', handled: false, failed: false };
+    const capture: VoiceCaptureState = { transcript: '', handled: false, failed: false };
     recognition.lang = `es-${settings.country}`;
     recognition.interimResults = true;
     recognition.maxAlternatives = 1;
     recognition.onresult = (event) => {
       const results = Array.from(event.results);
       capture.transcript = results.map((result) => result[0]?.transcript || '').join(' ').trim();
-      setVoiceLiveText(capture.transcript);
     };
     recognition.onerror = (event) => {
       const message = speechErrorMessage(event.error || '');
@@ -321,94 +320,43 @@ export function QuickMovementEntry({
       setError(message);
       setFeedback('');
       setVoicePreview('');
-      if (source === 'widget') setVoiceWidgetError(message);
     };
     recognition.onend = () => {
       if (recognitionRef.current !== recognition) return;
       recognitionRef.current = null;
       if (voiceCaptureRef.current === capture) voiceCaptureRef.current = null;
       setVoiceListening(false);
-      setVoiceSource(null);
       if (capture.transcript && !capture.handled && !capture.failed) {
         capture.handled = true;
-        applyVoiceTranscript(capture.transcript, source);
+        applyVoiceTranscript(capture.transcript);
       } else if (!capture.transcript && !capture.failed) {
-        const message = 'No se detectó voz. Acércate al micrófono y vuelve a intentarlo.';
-        setError(message);
-        if (source === 'widget') setVoiceWidgetError(message);
+        setError('No se detectó voz. Acércate al micrófono y vuelve a intentarlo.');
       }
     };
     recognitionRef.current = recognition;
     voiceCaptureRef.current = capture;
-    setVoiceSource(source);
     setVoiceListening(true);
-    setVoiceLiveText('');
     setError('');
     setFeedback('');
     setVoicePreview('');
-    setVoiceWidgetError('');
     closeKeypad();
-    if (source === 'widget') {
-      setVoiceWidgetTranscript('');
-      setVoiceWidgetOpen(true);
-    } else {
-      setVoiceWidgetTranscript('');
-    }
     try {
       recognition.start();
     } catch {
       recognitionRef.current = null;
       voiceCaptureRef.current = null;
       setVoiceListening(false);
-      setVoiceSource(null);
-      const message = 'El micrófono no está disponible en este momento. Revisa los permisos del navegador.';
-      setError(message);
-      if (source === 'widget') setVoiceWidgetError(message);
-    }
-  };
-
-  const toggleVoiceWidget = () => {
-    const nextEnabled = !voiceWidgetEnabled;
-    setVoiceWidgetEnabled(nextEnabled);
-    if (nextEnabled) return;
-    const capture = voiceCaptureRef.current;
-    if (capture?.source === 'widget') {
-      capture.failed = true;
-      capture.handled = true;
-      recognitionRef.current?.stop();
-    }
-    setVoiceWidgetOpen(false);
-    setVoiceWidgetTranscript('');
-    setVoiceWidgetError('');
-  };
-
-  const closeVoiceWidget = () => {
-    const capture = voiceCaptureRef.current;
-    if (capture?.source === 'widget') {
-      capture.failed = true;
-      capture.handled = true;
-      recognitionRef.current?.stop();
-    }
-    setVoiceWidgetOpen(false);
-  };
-
-  const toggleVoiceWidgetPanel = () => {
-    if (voiceWidgetOpen) closeVoiceWidget();
-    else {
-      closeKeypad();
-      setVoiceWidgetOpen(true);
-    }
-  };
-
-  const saveWidgetEntry = () => {
-    if (saveEntry()) {
-      setVoiceWidgetOpen(false);
-      setVoiceWidgetTranscript('');
-      setVoiceWidgetError('');
+      setError('El micrófono no está disponible en este momento. Revisa los permisos del navegador.');
     }
   };
 
   const saveEntry = () => {
+    if (pendingPlatformChoices.length > 0) {
+      setError('Elige la modalidad de la empresa antes de guardar el movimiento.');
+      setFeedback('');
+      return false;
+    }
+
     const normalizedAmount = amount.trim().replace(',', '.');
     const amountPattern = /^(?:\d{1,14}(?:\.\d{1,2})?|\.\d{1,2})$/;
     const numericAmount = Number(normalizedAmount);
@@ -416,7 +364,6 @@ export function QuickMovementEntry({
       const message = 'Escribe un monto positivo de hasta 14 cifras y dos decimales.';
       setError(message);
       setFeedback('');
-      if (voiceWidgetOpen && voiceWidgetTranscript) setVoiceWidgetError(message);
       return false;
     }
 
@@ -430,7 +377,6 @@ export function QuickMovementEntry({
       const message = 'Revisa la propina y los kilómetros: usa hasta dos decimales.';
       setError(message);
       setFeedback('');
-      if (voiceWidgetOpen && voiceWidgetTranscript) setVoiceWidgetError(message);
       return false;
     }
 
@@ -460,10 +406,7 @@ export function QuickMovementEntry({
     setEncomienda(false);
     setError('');
     setVoicePreview('');
-    setVoiceLiveText('');
-    setVoiceWidgetTranscript('');
-    setVoiceWidgetError('');
-    setVoiceWidgetOpen(false);
+    setPendingPlatformChoices([]);
     setFeedback(`${type === 'income' ? 'Ingreso' : 'Gasto'} guardado en ${activePlatform?.name || 'NexoCheck'}.`);
     return true;
   };
@@ -478,14 +421,6 @@ export function QuickMovementEntry({
     : syncStatus === 'pending'
       ? pendingSyncCount ? `Sincronizando · ${pendingSyncCount}` : 'Conectando'
       : syncStatus === 'synced' ? 'Sincronizado' : 'Solo en este dispositivo';
-  const widgetAmountNormalized = amount.trim().replace(',', '.');
-  const widgetAmountNumber = Number(widgetAmountNormalized);
-  const widgetAmountLabel = amount.trim()
-    ? /^(?:\d{1,14}(?:\.\d{1,2})?|\.\d{1,2})$/.test(widgetAmountNormalized) && Number.isFinite(widgetAmountNumber)
-      ? readableAmount(widgetAmountNumber, settings.currency)
-      : amount.trim()
-    : 'Pendiente';
-
   return <>
   <section className="panel quick-entry-panel" style={accentStyle} aria-label="Registro rápido por empresa">
     <div className="quick-entry-heading">
@@ -494,9 +429,6 @@ export function QuickMovementEntry({
         <h2>Anota un movimiento</h2>
       </div>
       <div className="quick-entry-heading-actions">
-        <button className={`quick-entry-widget-toggle${voiceWidgetEnabled ? ' is-enabled' : ''}`} type="button" aria-pressed={voiceWidgetEnabled} title={voiceWidgetEnabled ? 'Ocultar el micrófono flotante' : 'Mostrar el micrófono flotante'} onClick={toggleVoiceWidget}>
-          <Mic size={14} /><span>Micrófono flotante</span><span className="quick-entry-widget-state">{voiceWidgetEnabled ? 'Activo' : 'Opcional'}</span>
-        </button>
         <span className={`quick-entry-sync-status is-${syncStatus}`} role="status" aria-live="polite" title={syncStatus === 'local' ? 'Este espacio se guarda en el dispositivo.' : syncStatus === 'offline' ? 'Los movimientos nuevos quedan guardados localmente para sincronizarse cuando vuelva la conexión.' : syncStatus === 'pending' ? 'Guardamos los movimientos en este dispositivo mientras se sincronizan.' : 'Los movimientos pendientes ya están sincronizados.'}>
           <span aria-hidden="true" />{syncCopy}
         </span>
@@ -527,18 +459,20 @@ export function QuickMovementEntry({
       </div>
 
       <div className="quick-entry-actions-row">
-        {frequentAmounts.length > 0 && <div className="quick-entry-frequent">
-          <span className="quick-entry-field-label">MONTOS FRECUENTES · {activePlatform?.name || 'CANAL ACTIVO'}</span>
+        <div className="quick-entry-frequent">
+          <span className="quick-entry-field-label">MONTOS FRECUENTES</span>
           <div className="quick-entry-frequent-chips" role="group" aria-label={`Montos frecuentes para ${type === 'income' ? 'ingresos' : 'gastos'} en ${activePlatform?.name || 'el canal activo'}`}>
-            {frequentAmounts.map((frequentAmount) => <button type="button" key={frequentAmount.toFixed(2)} className="quick-entry-frequent-chip" onClick={() => changeAmount(String(frequentAmount).replace('.', ','))} aria-label={`Usar monto ${readableAmount(frequentAmount, settings.currency)}`} title="Rellenar monto; todavía debes confirmar el registro">{readableAmount(frequentAmount, settings.currency)}</button>)}
+            {frequentAmounts.length > 0
+              ? frequentAmounts.map((frequentAmount) => <button type="button" key={frequentAmount.toFixed(2)} className="quick-entry-frequent-chip" onClick={() => changeAmount(String(frequentAmount).replace('.', ','))} aria-label={`Usar monto ${readableAmount(frequentAmount, settings.currency)}`} title="Rellenar monto; todavía debes confirmar el registro">{readableAmount(frequentAmount, settings.currency)}</button>)
+              : <span className="quick-entry-frequent-empty" aria-hidden="true" />}
           </div>
-        </div>}
+        </div>
         <div className="quick-entry-voice-column">
-          <button className={`quick-entry-voice-button${voiceListening && voiceSource === 'form' ? ' is-listening' : ''}`} type="button" onClick={() => startVoiceEntry('form')} disabled={!SpeechRecognition || (voiceListening && voiceSource === 'widget')} aria-label={voiceListening && voiceSource === 'form' ? 'Detener dictado por voz' : 'Dictar movimiento por voz'} aria-describedby={voiceHelpId} title={!SpeechRecognition ? 'Este navegador no admite dictado por voz' : voiceListening && voiceSource === 'widget' ? 'El micrófono flotante está escuchando' : voiceListening ? 'Detener dictado' : 'Dictar movimiento en español'}>
-            {voiceListening && voiceSource === 'form' ? <MicOff size={21} /> : <Mic size={21} />}
+          <button className={`quick-entry-voice-button${voiceListening ? ' is-listening' : ''}`} type="button" onClick={startVoiceEntry} disabled={!SpeechRecognition} aria-label={voiceListening ? 'Detener dictado por voz' : 'Dictar movimiento por voz'} aria-describedby={voiceHelpId} title={!SpeechRecognition ? 'Este navegador no admite dictado por voz' : voiceListening ? 'Detener dictado' : 'Dictar movimiento en español'}>
+            {voiceListening ? <MicOff size={21} /> : <Mic size={21} />}
           </button>
           <small id={voiceHelpId} className="quick-entry-voice-guidance">Revise los datos y dele guardar.</small>
-          <span className="quick-entry-voice-status" role="status" aria-live="polite">{!SpeechRecognition ? 'Dictado no disponible en este navegador.' : voiceListening && voiceSource === 'form' ? 'Escuchando…' : voiceListening && voiceSource === 'widget' ? 'Micrófono flotante activo.' : 'Dictado en español'}</span>
+          <span className="quick-entry-voice-status" role="status" aria-live="polite">{!SpeechRecognition ? 'Dictado no disponible en este navegador.' : voiceListening ? 'Escuchando…' : 'Dictado en español'}</span>
         </div>
       </div>
 
@@ -558,6 +492,16 @@ export function QuickMovementEntry({
             : expenseCategories.map((item) => <button type="button" key={item} className={`quick-entry-chip${category === item ? ' is-selected' : ''}`} aria-pressed={category === item} onClick={() => { setCategory(item); clearMessages(); }}><Clock3 size={13} />{item}</button>)}
         </div>
       </div>
+
+      {pendingPlatformChoices.length > 0 && <section className="quick-entry-platform-choice" role="group" aria-label="Elegir empresa o modalidad">
+        <div>
+          <p className="quick-entry-platform-choice-question" role="status" aria-live="polite">{platformChoiceQuestion(pendingPlatformChoices)}</p>
+          <small>Toca una opción o dicta la modalidad.</small>
+        </div>
+        <div className="quick-entry-platform-choice-buttons">
+          {pendingPlatformChoices.map((choice) => <button type="button" key={choice.platformId} onClick={() => choosePendingPlatform(choice)} aria-label={`Registrar en ${choice.name}`}>{choice.name}</button>)}
+        </div>
+      </section>}
 
       {error && <p className="quick-entry-error" role="alert">{error}</p>}
       {feedback && !error && <p className="quick-entry-feedback" role="status" aria-live="polite"><Check size={15} />{feedback}</p>}
@@ -580,61 +524,5 @@ export function QuickMovementEntry({
       />
     </form>
   </section>
-  {voiceWidgetEnabled && typeof document !== 'undefined' && createPortal(<>
-    <button className={`quick-voice-widget-launcher${voiceWidgetOpen ? ' is-open' : ''}${voiceListening && voiceSource === 'widget' ? ' is-listening' : ''}`} type="button" aria-label={voiceWidgetOpen ? 'Cerrar dictado por voz' : 'Abrir dictado por voz'} aria-haspopup="dialog" aria-expanded={voiceWidgetOpen} title={voiceWidgetOpen ? 'Cerrar dictado por voz' : 'Dictar un movimiento con el micrófono flotante'} onClick={toggleVoiceWidgetPanel} style={accentStyle}>
-      {voiceListening && voiceSource === 'widget' ? <MicOff size={19} /> : <Mic size={19} />}<span>Dictar</span>
-    </button>
-    {voiceWidgetOpen && <section className="quick-voice-widget-panel" style={accentStyle} role="dialog" aria-label="Micrófono flotante para dictar movimientos">
-      <header className="quick-voice-widget-header">
-        <span className="quick-voice-widget-header-icon"><Mic size={16} /></span>
-        <div><strong>Dictado rápido</strong><small>Español · revisa antes de guardar</small></div>
-        <button className="quick-voice-widget-close" type="button" aria-label="Cerrar dictado por voz" title="Cerrar" onClick={closeVoiceWidget}><X size={16} /></button>
-      </header>
-      <div className="quick-voice-widget-body">
-        {voiceWidgetTranscript ? <>
-          <div className="quick-voice-widget-transcript"><span>LECTURA</span><p>“{voiceWidgetTranscript}”</p></div>
-          <dl className="quick-voice-widget-summary">
-            <div><dt>Movimiento</dt><dd>{type === 'income' ? 'Ingreso' : 'Gasto'}</dd></div>
-            <div><dt>Monto</dt><dd>{widgetAmountLabel}</dd></div>
-            <div><dt>Empresa</dt><dd>{activePlatform?.name || 'Sin empresa seleccionada'}</dd></div>
-            <div><dt>Forma de pago</dt><dd>{paymentChipLabel(paymentMethodLabel(paymentMethod, settings.country), paymentMethod)}</dd></div>
-            {type === 'expense' && <div><dt>Categoría</dt><dd>{category}</dd></div>}
-            {type === 'income' && tipVisible && <div><dt>Propina</dt><dd>{tip.trim() ? `${settings.currency} ${tip.trim()}` : 'Pendiente'}</dd></div>}
-            {km.trim() && <div><dt>Kilómetros</dt><dd>{km.trim()} km</dd></div>}
-            {type === 'income' && encomienda && <div><dt>Detalle</dt><dd>Encomienda</dd></div>}
-            {note.trim() && <div><dt>Concepto / nota</dt><dd>{note.trim()}</dd></div>}
-          </dl>
-          <p className="quick-voice-widget-reminder">Revise los datos y dele guardar.</p>
-          {voiceWidgetError && <p className="quick-voice-widget-error" role="alert">{voiceWidgetError}</p>}
-          <div className="quick-voice-widget-actions">
-            <button className="quick-voice-widget-edit" type="button" onClick={() => {
-              setVoiceWidgetTranscript('');
-              setVoiceWidgetError('');
-              setVoiceWidgetOpen(false);
-              setVoiceLiveText('');
-              setVoicePreview('');
-              setError('');
-              setFeedback('Dictado cargado. Ajusta los campos en Registro rápido o vuelve a dictar.');
-              formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            }}><SquarePen size={15} />Editar</button>
-            <button className="quick-voice-widget-save" type="button" onClick={saveWidgetEntry} style={accentStyle}><Check size={16} />Guardar</button>
-          </div>
-        </> : <>
-          {!SpeechRecognition
-            ? <p className="quick-voice-widget-unavailable" role="status">Este navegador no admite dictado por voz. Puedes seguir anotando el movimiento manualmente.</p>
-            : <>
-              <p className="quick-voice-widget-description">Dicta un ingreso o gasto, el concepto, los kilómetros, la propina y la forma de pago. No se guarda hasta que lo confirmes.</p>
-              {voiceListening && voiceSource === 'form' && <p className="quick-voice-widget-error" role="status">El micrófono de Registro rápido está escuchando. Deténlo antes de usar este widget.</p>}
-              {voiceListening && voiceSource === 'widget' && <p className="quick-voice-widget-live" role="status">{voiceLiveText ? <><strong>Escuchando:</strong> {voiceLiveText}</> : <><strong>Escuchando…</strong> Habla ahora.</>}</p>}
-              {voiceWidgetError && <p className="quick-voice-widget-error" role="alert">{voiceWidgetError}</p>}
-              <button className={`quick-voice-widget-listen${voiceListening && voiceSource === 'widget' ? ' is-listening' : ''}`} type="button" onClick={() => startVoiceEntry('widget')} disabled={voiceListening && voiceSource === 'form'}>
-                {voiceListening && voiceSource === 'widget' ? <MicOff size={17} /> : <Mic size={17} />}{voiceListening && voiceSource === 'widget' ? 'Detener dictado' : 'Empezar dictado'}
-              </button>
-              <small className="quick-voice-widget-example">Ejemplo: «Me gasté 8 en gasolina por Nequi y recorrí 6 km».</small>
-            </>}
-        </>}
-      </div>
-    </section>}
-  </>, document.body)}
   </>;
 }

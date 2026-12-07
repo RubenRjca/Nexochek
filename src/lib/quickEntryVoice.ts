@@ -1,10 +1,23 @@
 import type { MovementType, PaymentMethod, UserSettings } from '../types';
 import { paymentOptions } from './paymentMethods';
 
+export interface QuickVoicePlatformChoice {
+  platformId: string;
+  name: string;
+}
+
+export interface QuickVoicePlatformSelection {
+  platformId: string;
+  start: number;
+  end: number;
+  remainingText: string;
+}
+
 export interface ParsedQuickVoiceEntry {
   amount?: number;
   type: MovementType;
   platformId?: string;
+  platformChoices?: QuickVoicePlatformChoice[];
   category?: string;
   note?: string;
   tip?: number;
@@ -82,44 +95,113 @@ function findPhrase(text: string, phrase: string): TextSpan | undefined {
   return { start, end: start + match[2].length };
 }
 
-function findPlatformMatch(text: string, settings: UserSettings, fallbackPlatformId: string) {
-  const exactMatches = settings.platforms.flatMap((platform) => {
-    const span = findPhrase(text, platform.name);
-    return span ? [{ ...span, platformId: platform.id, score: normalizeWords(platform.name).length }] : [];
-  }).sort((a, b) => a.start - b.start || b.score - a.score);
+interface PlatformMatch extends TextSpan {
+  platformId?: string;
+  options?: QuickVoicePlatformChoice[];
+  score: number;
+}
+
+function platformNameVariants(name: string) {
+  const camelCaseExpanded = name.replace(/([a-záéíóúñ])([A-ZÁÉÍÓÚÑ])/g, '$1 $2');
+  return [...new Set([name, camelCaseExpanded])];
+}
+
+function findPlatformMatch(text: string, settings: UserSettings): PlatformMatch | undefined {
+  const exactMatches = settings.platforms.flatMap((platform) => platformNameVariants(platform.name).flatMap((name) => {
+    const span = findPhrase(text, name);
+    return span ? [{ ...span, platformId: platform.id, name: platform.name, score: normalizeWords(name).length }] : [];
+  })).sort((a, b) => a.start - b.start || b.score - a.score || b.end - a.end);
+
   if (exactMatches.length) {
     const earliestStart = exactMatches[0].start;
-    const longestScore = exactMatches.find((match) => match.start === earliestStart)?.score;
-    const bestMatches = exactMatches.filter((match) => match.start === earliestStart && match.score === longestScore);
+    const earliestMatches = exactMatches.filter((match) => match.start === earliestStart);
+    const bestScore = Math.max(...earliestMatches.map((match) => match.score));
+    const bestMatches = earliestMatches.filter((match) => match.score === bestScore);
     const bestIds = [...new Set(bestMatches.map((match) => match.platformId))];
-    if (bestIds.length === 1) return bestMatches[0];
-    const favoriteMatches = bestIds.filter((id) => settings.platforms.find((platform) => platform.id === id)?.favorite);
-    const selectedPlatformId = bestIds.includes(fallbackPlatformId)
-      ? fallbackPlatformId
-      : favoriteMatches.length === 1 ? favoriteMatches[0] : undefined;
-    return selectedPlatformId ? bestMatches.find((match) => match.platformId === selectedPlatformId) : undefined;
+    const bestMatch = bestMatches.sort((a, b) => b.end - a.end)[0];
+    if (bestIds.length === 1) return { ...bestMatch, platformId: bestIds[0] };
+    return {
+      ...bestMatch,
+      platformId: undefined,
+      options: bestIds.flatMap((id) => {
+        const platform = settings.platforms.find((item) => item.id === id);
+        return platform ? [{ platformId: platform.id, name: platform.name }] : [];
+      }),
+    };
   }
 
   const aliases = settings.platforms.flatMap((platform) => {
-    const words = [...new Set(normalizeWords(platform.name).split(' ').filter((word) => word.length > 2 && !GENERIC_PLATFORM_WORDS.has(word)))];
+    const words = [...new Set(platformNameVariants(platform.name)
+      .flatMap((name) => normalizeWords(name).split(' '))
+      .filter((word) => word.length > 2 && !GENERIC_PLATFORM_WORDS.has(word)))];
     return words.flatMap((word) => {
       const span = findPhrase(text, word);
-      return span ? [{ ...span, platformId: platform.id, score: word.length }] : [];
+      return span ? [{ ...span, platformId: platform.id, name: platform.name, score: word.length }] : [];
     });
-  });
+  }).sort((a, b) => a.start - b.start || b.score - a.score || b.end - a.end);
   if (!aliases.length) return undefined;
 
-  const platformIds = [...new Set(aliases.map((alias) => alias.platformId))];
-  const favoriteMatches = platformIds.filter((id) => settings.platforms.find((platform) => platform.id === id)?.favorite);
-  const selectedPlatformId = platformIds.length === 1
-    ? platformIds[0]
-    : platformIds.includes(fallbackPlatformId)
-      ? fallbackPlatformId
-      : favoriteMatches.length === 1 ? favoriteMatches[0] : undefined;
-  if (!selectedPlatformId) return undefined;
-  return aliases
-    .filter((alias) => alias.platformId === selectedPlatformId)
-    .sort((a, b) => a.start - b.start || b.score - a.score)[0];
+  const bestAlias = aliases[0];
+  const bestMatches = aliases.filter((alias) => alias.start === bestAlias.start
+    && alias.end === bestAlias.end
+    && alias.score === bestAlias.score);
+  const bestIds = [...new Set(bestMatches.map((match) => match.platformId))];
+  if (bestIds.length === 1) return { ...bestAlias, platformId: bestIds[0] };
+  return {
+    ...bestAlias,
+    platformId: undefined,
+    options: bestIds.flatMap((id) => {
+      const platform = settings.platforms.find((item) => item.id === id);
+      return platform ? [{ platformId: platform.id, name: platform.name }] : [];
+    }),
+  };
+}
+
+function wordForms(word: string) {
+  const forms = new Set([word]);
+  if (word.endsWith('ies') && word.length > 4) forms.add(`${word.slice(0, -3)}y`);
+  if (word.endsWith('s') && word.length > 3) forms.add(word.slice(0, -1));
+  if (word.endsWith('es') && word.length > 4) forms.add(word.slice(0, -2));
+  return [...forms];
+}
+
+export function matchQuickVoicePlatformChoice(
+  transcript: string,
+  choices: QuickVoicePlatformChoice[],
+): QuickVoicePlatformSelection | undefined {
+  if (choices.length < 2) return undefined;
+  const normalized = normalizeText(transcript.trim());
+  if (!normalized) return undefined;
+
+  const matches: Array<QuickVoicePlatformSelection & { score: number }> = [];
+  choices.forEach((choice) => {
+    platformNameVariants(choice.name).forEach((name) => {
+      const span = findPhrase(normalized, name);
+      if (span) matches.push({ ...span, platformId: choice.platformId, remainingText: '', score: normalizeWords(name).length + 100 });
+    });
+  });
+
+  const choiceWords = choices.map((choice) => new Set(platformNameVariants(choice.name)
+    .flatMap((name) => normalizeWords(name).split(' '))));
+  choices.forEach((choice, choiceIndex) => {
+    const uniqueWords = [...choiceWords[choiceIndex]].filter((word) => word.length > 2
+      && !choiceWords.some((words, otherIndex) => otherIndex !== choiceIndex && words.has(word)));
+    uniqueWords.flatMap(wordForms).forEach((word) => {
+      const span = findPhrase(normalized, word);
+      if (span) matches.push({ ...span, platformId: choice.platformId, remainingText: '', score: word.length });
+    });
+  });
+
+  const platformIds = [...new Set(matches.map((match) => match.platformId))];
+  if (platformIds.length !== 1) return undefined;
+  const bestMatch = matches.filter((match) => match.platformId === platformIds[0])
+    .sort((a, b) => b.score - a.score || (b.end - b.start) - (a.end - a.start))[0];
+  return {
+    platformId: bestMatch.platformId,
+    start: bestMatch.start,
+    end: bestMatch.end,
+    remainingText: `${normalized.slice(0, bestMatch.start)} ${normalized.slice(bestMatch.end)}`.trim(),
+  };
 }
 
 function tokenize(text: string): Token[] {
@@ -379,7 +461,7 @@ function buildNote(text: string, candidates: NumberCandidate[], platformSpan?: T
     ...(paymentSpan ? [paymentSpan] : []),
   ]);
   note = note
-    .replace(/\b(?:por favor|registra|registrar|registre|anota|anotar|agrega|agregar|apunta|apuntar|monto|ingreso|ingresos|gasto|gastos|gaste|gastado|me\s+gaste|se\s+me\s+(?:fueron|fue)|pague|pagar|pago|compre|comprar|compra|servicio|servicios|en|de|del|la|el|para|con|mas|menos|por|entre|dividido|multiplicado|veces|efectivo|transferencia|transfer|cash|pago|movil|encomienda|envio|delivery|propina|tip|km|kms|kilometro|kilometros|calcula|calcular|pesos?|bolivares?|soles?|dolares?|usd|cop|pen|ves|bs|zelle|binance|zinli|nequi|daviplata|transfiya|breb|yape|plin|tarjeta|pos|recorri|recorrer|recorrido|recorrio|maneje|manejar|conduje|conducir)\b/g, ' ')
+    .replace(/\b(?:por favor|registra|registrar|registre|anota|anotar|agrega|agregar|apunta|apuntar|empresa|compania|plataforma|canal|selecciona|seleccionar|elige|elijo|usa|usar|quiero|cambia|cambiar|monto|ingreso|ingresos|gasto|gastos|gaste|gastado|me\s+gaste|se\s+me\s+(?:fueron|fue)|pague|pagar|pago|compre|comprar|compra|servicio|servicios|en|de|del|la|el|para|con|mas|menos|por|entre|dividido|multiplicado|veces|efectivo|transferencia|transfer|cash|pago|movil|encomienda|envio|delivery|propina|tip|km|kms|kilometro|kilometros|calcula|calcular|pesos?|bolivares?|soles?|dolares?|usd|cop|pen|ves|bs|zelle|binance|zinli|nequi|daviplata|transfiya|breb|yape|plin|tarjeta|pos|viaje|viajes|carrera|carreras|entrega|entregas|recorri|recorrer|recorrido|recorrio|maneje|manejar|conduje|conducir)\b/g, ' ')
     .replace(/\b(?:gasolina|combustible|gas|peaje|toll|estacionamiento|comida|almuerzo|alimentacion|mantenimiento|aceite|repuesto|taller|otro)\b/g, ' ')
     .replace(/[^a-z0-9\s'-]/g, ' ')
     .replace(/\s+/g, ' ')
@@ -392,13 +474,13 @@ function buildNote(text: string, candidates: NumberCandidate[], platformSpan?: T
 export function parseQuickVoiceEntry(
   transcript: string,
   settings: UserSettings,
-  fallbackPlatformId: string,
+  _fallbackPlatformId: string,
   fallbackType: MovementType = 'income',
 ): ParsedQuickVoiceEntry | null {
   const normalized = normalizeText(transcript.trim());
   if (!normalized) return null;
 
-  const platformMatch = findPlatformMatch(normalized, settings, fallbackPlatformId);
+  const platformMatch = findPlatformMatch(normalized, settings);
   const numberCandidates = collectNumberCandidates(normalized, platformMatch);
   const allParts = numberCandidates.flatMap((candidate) => candidate.operands);
   const uniqueAtoms = new Map<string, NumberPart>();
@@ -473,6 +555,7 @@ export function parseQuickVoiceEntry(
     amount,
     type,
     platformId: platformMatch?.platformId,
+    platformChoices: platformMatch?.options,
     category,
     note,
     tip,
