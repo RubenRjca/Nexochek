@@ -162,8 +162,10 @@ export function PaymentAdminSettings() {
   };
 
   const confirmOrder = async (order: ReviewOrder) => {
-    const paymentRef = order.provider_reference || 'sin ID';
-    if (!window.confirm(`Confirma que verificaste el pago ${paymentRef} por ${Number(order.amount_due).toFixed(2)} ${order.currency} en el portal del proveedor. Solo entonces se acreditarán ${order.pass_days} días.`)) return;
+    const paymentRef = order.provider_reference
+      ? `la referencia ${order.provider_reference}`
+      : 'el pago sin referencia registrada';
+    if (!window.confirm(`Confirma que verificaste ${paymentRef} por ${Number(order.amount_due).toFixed(2)} ${order.currency} en el portal del proveedor. Solo entonces se acreditarán ${order.pass_days} días.`)) return;
     setConfirmingId(order.id);
     setReviewMessage('');
     const result = await api('/api/payments/admin/confirm', 'POST', { orderId: order.id });
@@ -196,10 +198,10 @@ export function PaymentAdminSettings() {
     <div className="settings-inline-notice payment-sandbox-note"><ShieldCheck size={14} />{config.sandbox_mode ? 'Modo sandbox activo. No se envían cobros ni se acreditan órdenes de prueba.' : 'Modo producción: solo confirmaciones verificadas del servidor pueden activar pases.'} La clave de modo no se cambia desde el cliente. Ubii seguirá bloqueado en producción hasta validar el contrato y su conciliación.</div>
     <div className="payment-admin-footer"><span>{message && <span role="status">{message}</span>}</span><button className="button button-primary button-small" type="button" onClick={() => { void save(); }} disabled={saving}>{saving ? <RefreshCw size={14} className="spin" /> : <Save size={14} />}{saving ? 'Guardando…' : 'Guardar ajustes'}</button></div>
 
-    <div className="payment-review-heading"><div><h3><WalletCards size={16} /> Pagos manuales por confirmar</h3><p>Verifica el ID en Airtm o en el portal Ubii antes de aprobar.</p></div><button className="icon-button" type="button" aria-label="Actualizar órdenes pendientes" onClick={() => { void refreshOrders(); }} disabled={refreshing}>{refreshing ? <RefreshCw size={15} className="spin" /> : <RefreshCw size={15} />}</button></div>
+    <div className="payment-review-heading"><div><h3><WalletCards size={16} /> Pagos manuales por confirmar</h3><p>Compara la referencia de pago con el proveedor antes de aprobar.</p></div><button className="icon-button" type="button" aria-label="Actualizar órdenes pendientes" onClick={() => { void refreshOrders(); }} disabled={refreshing}>{refreshing ? <RefreshCw size={15} className="spin" /> : <RefreshCw size={15} />}</button></div>
     {reviewMessage && <p className="payment-admin-message" role="status">{reviewMessage}</p>}
     {orders.length ? <div className="payment-review-list">{orders.map((order) => <article className="payment-review-order" key={order.id}>
-      <div className="payment-review-main"><span className="payment-review-mark"><Clock3 size={15} /></span><div><strong>{methodName(order)} · {order.pass_days} días</strong><span>{Number(order.amount_due).toFixed(2)} {order.currency} · {order.country} · {formatDate(order.updated_at)}</span><code>{order.provider_reference || 'Sin referencia'}</code><small>Cuenta {order.user_id.slice(0, 8)}… · Orden {order.id.slice(0, 8)}…{order.phone_last4 ? ` · Teléfono termina en ${order.phone_last4}` : ''}</small></div></div>
+      <div className="payment-review-main"><span className="payment-review-mark"><Clock3 size={15} /></span><div><strong>{methodName(order)} · {order.pass_days} días</strong><span>{Number(order.amount_due).toFixed(2)} {order.currency} · {order.country} · {formatDate(order.updated_at)}</span><code>Referencia: {order.provider_reference || 'Sin referencia'}</code>{order.phone_last4 && <small>Teléfono termina en {order.phone_last4}</small>}</div></div>
       <button className="button button-soft button-small" type="button" onClick={() => { void confirmOrder(order); }} disabled={confirmingId === order.id}>{confirmingId === order.id ? <RefreshCw size={13} className="spin" /> : <BadgeCheck size={13} />}{confirmingId === order.id ? 'Verificando…' : 'Confirmar pago'}</button>
     </article>)}</div> : <div className="payment-review-empty"><Check size={15} /> No hay pagos manuales pendientes de revisión.</div>}
     <p className="payment-admin-footnote">NexoCheck vuelve a comprobar en el servidor la orden, su monto, moneda, vencimiento y referencia; el navegador nunca puede acreditar días.</p>

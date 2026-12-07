@@ -94,12 +94,10 @@
 .payment-order-status.status-submitted { color: #7866c3; border-color: rgba(126,107,212,.2); background: rgba(126,107,212,.08); }
 .payment-order-status.status-approved { color: #36886b; border-color: rgba(76,168,133,.2); background: rgba(76,168,133,.08); }
 .payment-order-status.status-declined, .payment-order-status.status-cancelled { color: #b35858; border-color: rgba(202,89,89,.2); background: rgba(202,89,89,.07); }
-.payment-order-details { display: grid; grid-template-columns: minmax(0,1.7fr) auto minmax(100px,.7fr) minmax(100px,.7fr); align-items: center; gap: 10px; padding: 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface-soft); }
+.payment-order-details { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); align-items: center; gap: 10px; padding: 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface-soft); }
 .payment-order-details > div { display: flex; min-width: 0; flex-direction: column; gap: 4px; }
 .payment-order-details span { color: var(--muted); font-size: 7px; }
 .payment-order-details strong { overflow: hidden; color: var(--text); font-size: 8px; font-weight: 680; text-overflow: ellipsis; white-space: nowrap; }
-.payment-order-details > div:first-child strong { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 7px; }
-.payment-order-details .icon-button { width: 27px; height: 27px; }
 .payment-sandbox-order-note, .payment-approved-note, .payment-review-pending { display: flex; align-items: flex-start; gap: 7px; padding: 9px 10px; border: 1px solid rgba(214,151,73,.2); border-radius: 8px; background: rgba(214,151,73,.07); color: #ad7a40; font-size: 8px; line-height: 1.5; }
 .payment-sandbox-order-note svg, .payment-approved-note svg, .payment-review-pending svg { flex: 0 0 auto; }
 .payment-approved-note { color: #3c8d70; border-color: rgba(76,168,133,.2); background: rgba(76,168,133,.07); }
@@ -184,8 +182,7 @@
   .payment-privacy-note { display: none; }
   .pass-plan-options { grid-template-columns: 1fr; }
   .pass-plan-option { min-height: 60px; padding: 9px 11px; }
-  .payment-order-details { grid-template-columns: minmax(0,1fr) auto; }
-  .payment-order-details > div:nth-of-type(2), .payment-order-details > div:nth-of-type(3) { grid-column: auto; }
+  .payment-order-details { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .payment-history-row { grid-template-columns: 29px minmax(0,1fr) auto; }
   .payment-history-row .payment-order-status { grid-column: 2; justify-self: start; }
   .payment-history-amount { grid-column: 3; grid-row: 1 / span 2; }
@@ -212,9 +209,6 @@
   .payment-review-order .button { align-self: flex-end; }
   .payment-provider-details { align-items: flex-start; flex-wrap: wrap; }
   .payment-provider-details .button { margin-left: 38px; }
-  .payment-order-details > div:first-child { grid-column: 1 / -1; }
-  .payment-order-details > div:nth-of-type(2) { grid-column: 1; }
-  .payment-order-details > div:nth-of-type(3) { grid-column: 2; }
 }
 
 /* Keep direct links to the available packages clear of the sticky app header. */

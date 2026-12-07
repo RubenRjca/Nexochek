@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, BadgeCheck, Check, ChevronRight, CircleDollarSign, Clock3, Copy, CreditCard, ExternalLink, Landmark, LockKeyhole, QrCode, RefreshCw, ShieldCheck, WalletCards } from 'lucide-react';
+import { ArrowLeft, BadgeCheck, Check, ChevronRight, CircleDollarSign, Clock3, CreditCard, ExternalLink, Landmark, LockKeyhole, QrCode, RefreshCw, ShieldCheck, WalletCards } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useFinance } from '../context/FinanceContext';
@@ -81,7 +81,7 @@ function paymentErrorMessage(status: number, message: unknown, path: string, met
   }
   if (/contacta.*soporte|contact support/i.test(detail)) return ORDER_CONFIRMATION_UNCERTAIN;
   if (/referencia|operación|operation id/.test(detail)) {
-    return 'No pudimos registrar el ID de operación. Revisa que corresponda a esta orden e inténtalo de nuevo.';
+    return 'No pudimos registrar la referencia de operación. Revisa que corresponda a esta orden e inténtalo de nuevo.';
   }
   if (/no se activ[oó] el pase|no se proces[oó] el pago/.test(detail)) {
     return 'No se activó el Pase. Revisa tus órdenes antes de volver a intentarlo.';
@@ -94,7 +94,7 @@ function paymentErrorMessage(status: number, message: unknown, path: string, met
   if (status >= 500) return 'El servicio de pagos no está disponible ahora. Inténtalo de nuevo más tarde.';
   if (path.endsWith('/config')) return 'No pudimos cargar las opciones de pago. Inténtalo de nuevo más tarde.';
   if (path.endsWith('/orders') && method === 'GET') return 'No pudimos cargar tus órdenes de pago. Inténtalo de nuevo más tarde.';
-  if (path.endsWith('/submit-reference')) return 'No pudimos enviar el ID de operación. Revisa los datos e inténtalo de nuevo.';
+  if (path.endsWith('/submit-reference')) return 'No pudimos enviar la referencia de operación. Revisa los datos e inténtalo de nuevo.';
   return 'No pudimos completar la solicitud de pago. Revisa los datos e inténtalo de nuevo.';
 }
 
@@ -178,7 +178,6 @@ export default function ActivatePassPage() {
   const [actionMessage, setActionMessage] = useState('');
   const [reference, setReference] = useState('');
   const [phone, setPhone] = useState('');
-  const [copiedOrder, setCopiedOrder] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
   const selectedPlan = useMemo(() => plans.find((plan) => plan.id === selectedPlanId) || plans[0], [plans, selectedPlanId]);
@@ -188,7 +187,7 @@ export default function ActivatePassPage() {
     const methods: { id: PaymentOrder['payment_method']; title: string; description: string; icon: typeof CreditCard; countryNote: string }[] = [
       { id: 'ubii_card', title: 'Tarjetas internacionales', description: 'Paga con tarjeta en la página segura de Ubii.', icon: CreditCard, countryNote: 'VE · CO · PE' },
       { id: 'binance_usdt', title: 'Binance Pay · USDT', description: 'El Pase se activa cuando Binance confirma el pago.', icon: CircleDollarSign, countryNote: 'VE · CO · PE' },
-      { id: 'airtm', title: 'Airtm', description: 'Paga desde tu cuenta Airtm y registra el ID de operación para revisión.', icon: WalletCards, countryNote: 'VE · CO · PE' },
+      { id: 'airtm', title: 'Airtm', description: 'Paga desde tu cuenta Airtm y registra la referencia de pago para revisión.', icon: WalletCards, countryNote: 'VE · CO · PE' },
     ];
     if (country === 'VE') methods.splice(1, 0, { id: 'ubii_c2p', title: 'Pago Móvil · C2P', description: 'Solo Venezuela. Guardamos los últimos cuatro dígitos del teléfono.', icon: Landmark, countryNote: 'Solo VE' });
     return methods;
@@ -295,22 +294,12 @@ export default function ActivatePassPage() {
     });
     setSubmittingReference(false);
     if (result.error || !result.data?.order) {
-      setActionMessage(result.error || 'No pudimos enviar el ID de operación.');
+      setActionMessage(result.error || 'No pudimos enviar la referencia de operación.');
       return;
     }
     setActiveOrder(result.data.order);
-    setActionMessage('ID recibido y asociado a la orden. El equipo revisará el pago y el Pase se activará al confirmarlo.');
+    setActionMessage('Referencia recibida y asociada a la orden. El equipo revisará el pago y el Pase se activará al confirmarlo.');
     await loadOrders();
-  };
-
-  const copyOrderId = async (value: string) => {
-    try {
-      await navigator.clipboard.writeText(value);
-      setCopiedOrder(true);
-      window.setTimeout(() => setCopiedOrder(false), 1800);
-    } catch {
-      window.prompt('Copia el número de orden', value);
-    }
   };
 
   const refresh = async () => {
@@ -379,21 +368,21 @@ export default function ActivatePassPage() {
 
     {activeOrder && <section className={`panel payment-active-order${activeOrder.status === 'approved' ? ' is-approved' : ''}`} aria-live="polite">
       <div className="payment-active-order-heading"><div className="payment-active-order-mark">{activeOrder.status === 'approved' ? <BadgeCheck size={20} /> : <Clock3 size={20} />}</div><div><span className="panel-kicker">ORDEN DE PAGO</span><h2>{statusLabel(activeOrder.status)}</h2><p>{methodLabel(activeOrder.payment_method)} · {activeOrder.pass_days} días</p></div><span className={`payment-order-status status-${activeOrder.status}`}>{statusLabel(activeOrder.status)}</span></div>
-      <div className="payment-order-details"><div><span>Orden</span><strong>{activeOrder.id}</strong></div><button className="icon-button" type="button" aria-label="Copiar número de orden" onClick={() => { void copyOrderId(activeOrder.id); }} title={copiedOrder ? 'Copiado' : 'Copiar orden'}>{copiedOrder ? <Check size={15} /> : <Copy size={15} />}</button><div><span>Monto</span><strong>{money(Number(activeOrder.amount_due), activeOrder.currency)}</strong></div><div><span>Vence</span><strong>{isoDate(activeOrder.expires_at)}</strong></div></div>
+      <div className="payment-order-details"><div><span>Creada</span><strong>{isoDate(activeOrder.created_at)}</strong></div><div><span>Monto</span><strong>{money(Number(activeOrder.amount_due), activeOrder.currency)}</strong></div><div><span>Vence</span><strong>{isoDate(activeOrder.expires_at)}</strong></div></div>
       {activeOrder.environment === 'sandbox' && <div className="payment-sandbox-order-note"><ShieldCheck size={15} /> Orden de prueba: no se realizó ningún cobro ni se activó el Pase.</div>}
       {activeOrder.status === 'approved' && <div className="payment-approved-note"><Check size={15} /> Pago confirmado. Tu Pase ya está asociado a esta cuenta.</div>}
       {checkoutUrl && activeOrder.status === 'pending' && <div className="payment-checkout-link-row"><div><strong>Continúa en el sitio oficial del proveedor</strong><span>No ingreses datos de tarjeta en NexoCheck.</span></div><a className="button button-primary" href={checkoutUrl} target="_blank" rel="noopener noreferrer">Abrir pago seguro <ExternalLink size={14} /></a></div>}
-      {activeMethod === 'airtm' && activeOrder.status === 'pending' && <div className="payment-airtm-instructions"><p>Realiza el pago desde tu cuenta Airtm usando los datos que aparecen arriba. Después, registra el ID de operación. El Pase se activará cuando el pago quede confirmado.</p>{airtmDisplayLink && <a href={airtmDisplayLink} target="_blank" rel="noopener noreferrer">Ir a Airtm <ExternalLink size={13} /></a>}</div>}
+      {activeMethod === 'airtm' && activeOrder.status === 'pending' && <div className="payment-airtm-instructions"><p>Realiza el pago desde tu cuenta Airtm usando los datos que aparecen arriba. Después, registra la referencia de operación. El Pase se activará cuando el pago quede confirmado.</p>{airtmDisplayLink && <a href={airtmDisplayLink} target="_blank" rel="noopener noreferrer">Ir a Airtm <ExternalLink size={13} /></a>}</div>}
       {activeMethod && activeOrder.status === 'pending' && activeOrder.payment_method !== 'binance_usdt' && <form className="payment-reference-form" onSubmit={(event) => { void submitReference(event); }}>
-        <div className="field-group"><label htmlFor="payment-reference">ID de operación / referencia</label><input id="payment-reference" value={reference} onChange={(event) => setReference(event.target.value)} maxLength={160} required placeholder="Ingresa el número que muestra el proveedor" /></div>
+        <div className="field-group"><label htmlFor="payment-reference">Referencia de operación</label><input id="payment-reference" value={reference} onChange={(event) => setReference(event.target.value)} maxLength={160} required placeholder="Ingresa la referencia que muestra el proveedor" /></div>
         {activeOrder.payment_method === 'ubii_c2p' && <div className="field-group"><label htmlFor="payment-phone">Teléfono usado en Pago Móvil</label><input id="payment-phone" type="tel" inputMode="tel" value={phone} onChange={(event) => setPhone(event.target.value)} maxLength={40} required placeholder="Ej. +58 412 123 4567" /></div>}
-        <button className="button button-soft" type="submit" disabled={submittingReference || !reference.trim()}>{submittingReference ? <RefreshCw size={14} className="spin" /> : <ShieldCheck size={14} />}{submittingReference ? 'Enviando…' : 'Vincular ID de operación'}</button>
+        <button className="button button-soft" type="submit" disabled={submittingReference || !reference.trim()}>{submittingReference ? <RefreshCw size={14} className="spin" /> : <ShieldCheck size={14} />}{submittingReference ? 'Enviando…' : 'Vincular referencia'}</button>
       </form>}
       {activeOrder.status === 'submitted' && <div className="payment-review-pending"><Clock3 size={15} /> Recibimos la referencia. El Pase se activará cuando el pago quede confirmado.</div>}
     </section>}
 
     <section className="panel payment-order-history"><div className="payment-history-heading"><div><span className="panel-kicker">TUS MOVIMIENTOS</span><h2>Órdenes recientes</h2></div><button className="icon-button" type="button" aria-label="Actualizar órdenes" onClick={() => { void refresh(); }} disabled={refreshing || ordersLoading}>{refreshing || ordersLoading ? <RefreshCw size={15} className="spin" /> : <RefreshCw size={15} />}</button></div>
-      {ordersLoading ? <div className="payment-loading"><RefreshCw size={15} className="spin" /> Cargando órdenes…</div> : orders.length ? <div className="payment-history-list">{orders.map((order) => <button type="button" key={order.id} className="payment-history-row" onClick={() => { setActiveOrder(order); setActionMessage(''); }}><span className="payment-history-icon">{order.status === 'approved' ? <Check size={15} /> : order.provider === 'ubii' ? <CreditCard size={15} /> : order.provider === 'airtm' ? <WalletCards size={15} /> : <CircleDollarSign size={15} />}</span><span className="payment-history-copy"><strong>{methodLabel(order.payment_method)} · {order.pass_days} días</strong><small>{isoDate(order.created_at)} · Orden {order.id.slice(0, 8)}…</small></span><span className={`payment-order-status status-${order.status}`}>{statusLabel(order.status)}</span><strong className="payment-history-amount">{money(Number(order.amount_due), order.currency)}</strong><ChevronRight size={15} /></button>)}</div> : <div className="payment-empty"><QrCode size={18} /> Todavía no tienes órdenes de pago. Elige un Pase para comenzar.</div>}
+      {ordersLoading ? <div className="payment-loading"><RefreshCw size={15} className="spin" /> Cargando órdenes…</div> : orders.length ? <div className="payment-history-list">{orders.map((order) => <button type="button" key={order.id} className="payment-history-row" onClick={() => { setActiveOrder(order); setActionMessage(''); }}><span className="payment-history-icon">{order.status === 'approved' ? <Check size={15} /> : order.provider === 'ubii' ? <CreditCard size={15} /> : order.provider === 'airtm' ? <WalletCards size={15} /> : <CircleDollarSign size={15} />}</span><span className="payment-history-copy"><strong>{methodLabel(order.payment_method)} · {order.pass_days} días</strong><small>{isoDate(order.created_at)}</small></span><span className={`payment-order-status status-${order.status}`}>{statusLabel(order.status)}</span><strong className="payment-history-amount">{money(Number(order.amount_due), order.currency)}</strong><ChevronRight size={15} /></button>)}</div> : <div className="payment-empty"><QrCode size={18} /> Todavía no tienes órdenes de pago. Elige un Pase para comenzar.</div>}
     </section>
 
     <div className="payment-disclaimer"><LockKeyhole size={14} /> {countryInfo.flag} País de pago: {countryInfo.label}. Si cambias tu región en Ajustes, las opciones se actualizarán según la configuración de tu cuenta.</div>

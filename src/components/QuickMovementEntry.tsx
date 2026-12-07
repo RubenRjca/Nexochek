@@ -1,8 +1,9 @@
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type FormEvent, type PointerEvent } from 'react';
 import { ArrowDownLeft, ArrowUpRight, Bike, Check, ChevronDown, CircleHelp, Clock3, Mic, MicOff, Package, Plus } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { useMobileKeypad } from '../hooks/useMobileKeypad';
-import { formatMoney } from '../lib/format';
-import { matchQuickVoicePlatformChoice, parseQuickVoiceEntry, type QuickVoicePlatformChoice } from '../lib/quickEntryVoice';
+import { formatMoney, localDateKey, sumMovements } from '../lib/format';
+import { matchQuickVoicePlatformChoice, parseQuickVoiceEntry, parseQuickVoiceIntent, type QuickVoicePlatformChoice, type QuickVoiceSummaryIntent } from '../lib/quickEntryVoice';
 import { paymentMethodLabel, paymentOptions } from '../lib/paymentMethods';
 import type { Movement, PaymentMethod, UserSettings } from '../types';
 import type { FinanceSyncStatus } from '../context/FinanceContext';
@@ -76,6 +77,104 @@ function speechErrorMessage(code: string) {
   return 'No se pudo completar el dictado. Revisa el permiso del micrófono y vuelve a intentarlo.';
 }
 
+interface QuickVoiceSummaryDisplay {
+  heading: string;
+  details: string[];
+  matches: string[];
+}
+
+const VOICE_CATEGORY_ALIASES = [
+  { category: 'combustible', terms: ['combustible', 'combustibles', 'gasolina', 'gasolinas', 'gas', 'nafta', 'naftas', 'tanqueo', 'tanqueos', 'tanquee', 'repostaje', 'repostajes'] },
+  { category: 'peaje', terms: ['peaje', 'peajes', 'toll', 'tolls', 'estacionamiento', 'estacionamientos', 'parqueadero', 'parqueaderos', 'parking', 'parkings'] },
+  { category: 'alimentacion', terms: ['alimentacion', 'comida', 'comidas', 'almuerzo', 'almuerzos', 'desayuno', 'desayunos', 'cena', 'cenas', 'mercado', 'mercados'] },
+  { category: 'mantenimiento', terms: ['mantenimiento', 'mantenimientos', 'aceite', 'aceites', 'repuesto', 'repuestos', 'llanta', 'llantas', 'taller', 'talleres'] },
+];
+
+function normalizeSearchText(value: string) {
+  return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('es').replace(/[^a-z0-9]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function matchesVoiceQueryFilter(movement: Movement, platformName: string, settings: UserSettings, filterText?: string) {
+  const terms = normalizeSearchText(filterText || '').split(' ').filter(Boolean);
+  if (!terms.length) return true;
+  const searchableText = normalizeSearchText(`${movement.note || ''} ${movement.category || ''} ${platformName} ${paymentMethodLabel(movement.paymentMethod, settings.country)}`);
+  const searchableWords = new Set(searchableText.split(' '));
+  const movementCategory = normalizeSearchText(movement.category || '');
+  return terms.every((term) => {
+    const categoryAlias = VOICE_CATEGORY_ALIASES.find((group) => group.terms.includes(term));
+    if (!categoryAlias) return searchableWords.has(term);
+    return movementCategory === categoryAlias.category || categoryAlias.terms.some((alias) => searchableWords.has(alias));
+  });
+}
+
+function buildVoiceQuerySummary(
+  query: QuickVoiceSummaryIntent,
+  movements: Movement[],
+  settings: UserSettings,
+  now: Date,
+  platformId = query.platformId,
+): QuickVoiceSummaryDisplay {
+  const startKey = localDateKey(query.dateRange.start);
+  const endKey = localDateKey(query.dateRange.end);
+  const platformName = (movement: Movement) => settings.platforms.find((platform) => platform.id === movement.platformId)?.name || 'Particular';
+  const matches = movements.filter((movement) => {
+    const time = new Date(movement.createdAt).getTime();
+    const dateKey = Number.isFinite(time) ? localDateKey(movement.createdAt) : '';
+    return Number.isFinite(time)
+      && time <= now.getTime()
+      && dateKey >= startKey
+      && dateKey < endKey
+      && (!platformId || movement.platformId === platformId)
+      && (!query.paymentMethod || movement.paymentMethod === query.paymentMethod)
+      && matchesVoiceQueryFilter(movement, platformName(movement), settings, query.filterText);
+  }).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  const incomeRows = matches.filter((movement) => movement.type === 'income');
+  const expenseRows = matches.filter((movement) => movement.type === 'expense');
+  const allTotals = sumMovements(matches, settings);
+  const incomeTotals = sumMovements(incomeRows, settings);
+  const expenseTotals = sumMovements(expenseRows, settings);
+  const scopeRows = query.scope === 'services' || query.scope === 'income'
+    ? incomeRows
+    : query.scope === 'expense'
+      ? expenseRows
+      : matches;
+  const selectedPlatform = platformId ? settings.platforms.find((platform) => platform.id === platformId) : undefined;
+  const scopeLabel = query.scope === 'services' ? 'Servicios' : query.scope === 'income' ? 'Ingresos' : query.scope === 'expense' ? 'Gastos' : query.scope === 'net' ? 'Ganancia libre' : 'Resumen';
+  const heading = `${scopeLabel} · ${query.dateRange.label}${selectedPlatform ? ` · ${selectedPlatform.name}` : ''}`;
+  const details: string[] = [];
+
+  if (!scopeRows.length) {
+    details.push(`No encontré ${query.scope === 'services' ? 'servicios' : query.scope === 'income' ? 'ingresos' : query.scope === 'expense' ? 'gastos' : 'movimientos'} que coincidan en este período.`);
+  } else if (query.scope === 'services') {
+    details.push(`${incomeRows.length} ${incomeRows.length === 1 ? 'servicio' : 'servicios'} · ${formatMoney(incomeTotals.gross + incomeTotals.tips, settings.currency)} en ingresos y propinas.`);
+    details.push(`Propinas: ${formatMoney(incomeTotals.tips, settings.currency)} · Distancia: ${incomeTotals.km.toLocaleString('es', { maximumFractionDigits: 1 })} km.`);
+  } else if (query.scope === 'income') {
+    details.push(`Ingresos: ${formatMoney(incomeTotals.gross, settings.currency)} · Propinas: ${formatMoney(incomeTotals.tips, settings.currency)}.`);
+    details.push(`${incomeRows.length} ${incomeRows.length === 1 ? 'servicio' : 'servicios'} · Total recibido: ${formatMoney(incomeTotals.gross + incomeTotals.tips, settings.currency)}.`);
+    if (expenseRows.length) details.push(`Gastos anotados en el período: ${formatMoney(expenseTotals.expenses, settings.currency)} · Ganancia libre: ${formatMoney(allTotals.net, settings.currency)}.`);
+  } else if (query.scope === 'expense') {
+    details.push(`${expenseRows.length} ${expenseRows.length === 1 ? 'gasto anotado' : 'gastos anotados'} · Total: ${formatMoney(expenseTotals.expenses, settings.currency)}.`);
+  } else if (query.scope === 'net') {
+    details.push(`Ganancia libre: ${formatMoney(allTotals.net, settings.currency)}.`);
+    details.push(`Ingresos + propinas: ${formatMoney(allTotals.gross + allTotals.tips, settings.currency)} · Gastos: ${formatMoney(allTotals.expenses, settings.currency)}.`);
+  } else {
+    details.push(`${matches.length} ${matches.length === 1 ? 'movimiento' : 'movimientos'} · ${incomeRows.length} ${incomeRows.length === 1 ? 'servicio' : 'servicios'} · ${expenseRows.length} ${expenseRows.length === 1 ? 'gasto' : 'gastos'}.`);
+    details.push(`Ingresos + propinas: ${formatMoney(allTotals.gross + allTotals.tips, settings.currency)} · Gastos anotados: ${formatMoney(allTotals.expenses, settings.currency)}.`);
+    details.push(`Ganancia libre: ${formatMoney(allTotals.net, settings.currency)} · Distancia: ${allTotals.km.toLocaleString('es', { maximumFractionDigits: 1 })} km.`);
+  }
+
+  const displayRows = scopeRows.slice(0, 3);
+  const matchLines = displayRows.map((movement) => {
+    const createdAt = new Date(movement.createdAt);
+    const dateLabel = new Intl.DateTimeFormat('es', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }).format(createdAt);
+    const recordTotals = sumMovements([movement], settings);
+    const amount = movement.type === 'income' ? recordTotals.gross + recordTotals.tips : recordTotals.expenses;
+    const description = movement.category || movement.note || (movement.type === 'income' ? 'Servicio' : 'Gasto');
+    return `${dateLabel} · ${platformName(movement)} · ${description} · ${formatMoney(amount, settings.currency)}`;
+  });
+  return { heading, details, matches: matchLines };
+}
+
 export function QuickMovementEntry({
   settings,
   platformId,
@@ -93,6 +192,7 @@ export function QuickMovementEntry({
   onPlatformChange: (id: string) => void;
   onSave: (draft: MovementDraft) => unknown;
 }) {
+  const navigate = useNavigate();
   const formRef = useRef<HTMLFormElement>(null);
   const amountInputRef = useRef<HTMLInputElement>(null);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
@@ -114,6 +214,8 @@ export function QuickMovementEntry({
   const [feedback, setFeedback] = useState('');
   const [voicePreview, setVoicePreview] = useState('');
   const [voiceListening, setVoiceListening] = useState(false);
+  const [voiceQuerySummary, setVoiceQuerySummary] = useState<QuickVoiceSummaryDisplay | null>(null);
+  const [pendingVoiceSummary, setPendingVoiceSummary] = useState<QuickVoiceSummaryIntent | null>(null);
   const [pendingPlatformChoices, setPendingPlatformChoices] = useState<QuickVoicePlatformChoice[]>([]);
   const activePlatform = settings.platforms.find((platform) => platform.id === platformId) || settings.platforms[0];
   const activePlatformId = activePlatform?.id || 'particular';
@@ -184,6 +286,7 @@ export function QuickMovementEntry({
     setError('');
     setFeedback('');
     setVoicePreview('');
+    setVoiceQuerySummary(null);
   };
   const changeAmount = (value: string) => {
     setAmount(value);
@@ -212,8 +315,47 @@ export function QuickMovementEntry({
     setFeedback(`Empresa seleccionada: ${choice.name}. Revisa los datos y toca Guardar para confirmar.`);
   };
 
+  const showVoiceSummary = (query: QuickVoiceSummaryIntent, selectedPlatformId?: string) => {
+    const resolvedQuery = {
+      ...query,
+      platformId: selectedPlatformId || query.platformId,
+      platformChoices: undefined,
+    };
+    setPendingVoiceSummary(null);
+    setPendingPlatformChoices([]);
+    setVoiceQuerySummary(buildVoiceQuerySummary(resolvedQuery, movements, settings, new Date()));
+    setError('');
+    setFeedback('');
+    setVoicePreview('');
+  };
+
+  const chooseSummaryPlatform = (choice: QuickVoicePlatformChoice) => {
+    if (pendingVoiceSummary) showVoiceSummary(pendingVoiceSummary, choice.platformId);
+  };
+
   const applyVoiceTranscript = (rawTranscript: string) => {
     const transcript = rawTranscript.trim();
+    const intent = parseQuickVoiceIntent(transcript, settings);
+    if (intent?.type === 'history') {
+      setPendingPlatformChoices([]);
+      setPendingVoiceSummary(null);
+      setVoiceQuerySummary(null);
+      setError('');
+      setFeedback('');
+      setVoicePreview('');
+      navigate('/app/history');
+      return;
+    }
+
+    const pendingSummarySelection = pendingVoiceSummary
+      ? matchQuickVoicePlatformChoice(transcript, pendingVoiceSummary.platformChoices || [])
+      : undefined;
+    if (pendingSummarySelection && isPlatformChoiceOnly(pendingSummarySelection.remainingText)) {
+      const choice = pendingVoiceSummary?.platformChoices?.find((item) => item.platformId === pendingSummarySelection.platformId);
+      if (choice) chooseSummaryPlatform(choice);
+      return;
+    }
+
     const pendingSelection = matchQuickVoicePlatformChoice(transcript, pendingPlatformChoices);
     if (pendingSelection && isPlatformChoiceOnly(pendingSelection.remainingText)) {
       const choice = pendingPlatformChoices.find((item) => item.platformId === pendingSelection.platformId);
@@ -221,6 +363,22 @@ export function QuickMovementEntry({
       return;
     }
 
+    if (intent?.type === 'summary') {
+      setPendingPlatformChoices([]);
+      if (intent.platformChoices?.length) {
+        setPendingVoiceSummary(intent);
+        setVoiceQuerySummary(null);
+        setError('');
+        setFeedback('');
+        setVoicePreview('');
+      } else {
+        showVoiceSummary(intent);
+      }
+      return;
+    }
+
+    setPendingVoiceSummary(null);
+    setVoiceQuerySummary(null);
     const parsed = parseQuickVoiceEntry(transcript, settings, activePlatformId, type);
     if (!parsed) {
       const message = 'No reconocí datos para registrar. Prueba con «me gasté 8 en gasolina», «servicio de 12 en Uber» o «12 más 5 de propina».';
@@ -421,6 +579,9 @@ export function QuickMovementEntry({
     : syncStatus === 'pending'
       ? pendingSyncCount ? `Sincronizando · ${pendingSyncCount}` : 'Conectando'
       : syncStatus === 'synced' ? 'Sincronizado' : 'Solo en este dispositivo';
+  const summaryPlatformChoices = pendingVoiceSummary?.platformChoices || [];
+  const pendingChoiceList = summaryPlatformChoices.length > 0 ? summaryPlatformChoices : pendingPlatformChoices;
+  const choosingSummaryPlatform = summaryPlatformChoices.length > 0;
   return <>
   <section className="panel quick-entry-panel" style={accentStyle} aria-label="Registro rápido por empresa">
     <div className="quick-entry-heading">
@@ -493,14 +654,22 @@ export function QuickMovementEntry({
         </div>
       </div>
 
-      {pendingPlatformChoices.length > 0 && <section className="quick-entry-platform-choice" role="group" aria-label="Elegir empresa o modalidad">
+      {pendingChoiceList.length > 0 && <section className="quick-entry-platform-choice" role="group" aria-label={choosingSummaryPlatform ? 'Elegir empresa para el resumen' : 'Elegir empresa o modalidad'}>
         <div>
-          <p className="quick-entry-platform-choice-question" role="status" aria-live="polite">{platformChoiceQuestion(pendingPlatformChoices)}</p>
-          <small>{SpeechRecognition ? 'Toca una opción o usa el micrófono para dictar la modalidad.' : 'Toca una opción para elegir la modalidad.'}</small>
+          <p className="quick-entry-platform-choice-question" role="status" aria-live="polite">{platformChoiceQuestion(pendingChoiceList)}</p>
+          <small>{choosingSummaryPlatform
+            ? 'Elige una empresa para filtrar la consulta. Esto no cambia el destino del Registro rápido.'
+            : SpeechRecognition ? 'Toca una opción o usa el micrófono para dictar la modalidad.' : 'Toca una opción para elegir la modalidad.'}</small>
         </div>
         <div className="quick-entry-platform-choice-buttons">
-          {pendingPlatformChoices.map((choice) => <button type="button" key={choice.platformId} onClick={() => choosePendingPlatform(choice)} aria-label={`Registrar en ${choice.name}`}>{choice.name}</button>)}
+          {pendingChoiceList.map((choice) => <button type="button" key={choice.platformId} onClick={() => choosingSummaryPlatform ? chooseSummaryPlatform(choice) : choosePendingPlatform(choice)} aria-label={choosingSummaryPlatform ? `Consultar en ${choice.name}` : `Registrar en ${choice.name}`}>{choice.name}</button>)}
         </div>
+      </section>}
+
+      {voiceQuerySummary && <section className="quick-entry-query-summary" aria-label="Resumen de movimientos consultado por voz" role="status" aria-live="polite">
+        <div className="quick-entry-query-summary-heading"><div><span>CONSULTA POR VOZ</span><strong>{voiceQuerySummary.heading}</strong></div></div>
+        <ul className="quick-entry-query-summary-details">{voiceQuerySummary.details.map((detail) => <li key={detail}>{detail}</li>)}</ul>
+        {voiceQuerySummary.matches.length > 0 && <div className="quick-entry-query-matches"><span>Movimientos coincidentes</span><ul>{voiceQuerySummary.matches.map((match) => <li key={match}>{match}</li>)}</ul></div>}
       </section>}
 
       {error && <p className="quick-entry-error" role="alert">{error}</p>}
