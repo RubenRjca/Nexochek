@@ -1622,6 +1622,27 @@ body,
 .quick-entry-platform-choice-buttons { display: flex; flex: 0 0 auto; flex-wrap: wrap; justify-content: flex-end; gap: 7px; }
 .quick-entry-platform-choice-buttons button { min-height: 37px; padding: 0 12px; color: color-mix(in srgb, var(--entry-accent) 78%, var(--text)); border: 1px solid color-mix(in srgb, var(--entry-accent) 40%, var(--line)); border-radius: 9px; background: var(--surface); font-size: 11px; font-weight: 740; cursor: pointer; }
 .quick-entry-platform-choice-buttons button:hover { border-color: var(--entry-accent); background: color-mix(in srgb, var(--entry-accent) 9%, var(--surface)); }
+.quick-entry-panel.has-variant-popover { position: relative; z-index: 12; overflow: visible; }
+.quick-entry-company-choice { position: relative; }
+.quick-entry-platform-choice.is-variant-popover {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 9px);
+  left: 0;
+  display: flex;
+  width: min(360px, calc(100vw - 48px));
+  max-width: calc(100vw - 32px);
+  max-height: min(42vh, 330px);
+  align-items: stretch;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 10px;
+  overflow-y: auto;
+  padding: 13px;
+  background: var(--surface);
+  box-shadow: 0 14px 36px rgba(20, 28, 44, .18);
+}
+.quick-entry-platform-choice.is-variant-popover .quick-entry-platform-choice-buttons { display: grid; width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
 @media (max-width: 760px) {
   .quick-entry-heading-actions { align-items: flex-end; flex-direction: column; gap: 5px; }

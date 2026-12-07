@@ -3,7 +3,7 @@ import { ArrowDownLeft, ArrowUpRight, Bike, Check, ChevronDown, CircleHelp, Cloc
 import { useNavigate } from 'react-router-dom';
 import { useMobileKeypad } from '../hooks/useMobileKeypad';
 import { formatMoney, localDateKey, sumMovements } from '../lib/format';
-import { matchQuickVoicePlatformChoice, parseQuickVoiceEntry, parseQuickVoiceIntent, type QuickVoicePlatformChoice, type QuickVoiceSummaryIntent } from '../lib/quickEntryVoice';
+import { areQuickVoicePlatformVariants, matchQuickVoicePlatformChoice, parseQuickVoiceEntry, parseQuickVoiceIntent, type QuickVoicePlatformChoice, type QuickVoiceSummaryIntent } from '../lib/quickEntryVoice';
 import { paymentMethodLabel, paymentOptions } from '../lib/paymentMethods';
 import type { Movement, PaymentMethod, UserSettings } from '../types';
 import type { FinanceSyncStatus } from '../context/FinanceContext';
@@ -582,8 +582,9 @@ export function QuickMovementEntry({
   const summaryPlatformChoices = pendingVoiceSummary?.platformChoices || [];
   const pendingChoiceList = summaryPlatformChoices.length > 0 ? summaryPlatformChoices : pendingPlatformChoices;
   const choosingSummaryPlatform = summaryPlatformChoices.length > 0;
+  const showVariantPopover = !choosingSummaryPlatform && areQuickVoicePlatformVariants(pendingPlatformChoices);
   return <>
-  <section className="panel quick-entry-panel" style={accentStyle} aria-label="Registro rápido por empresa">
+  <section className={`panel quick-entry-panel${showVariantPopover ? ' has-variant-popover' : ''}`} style={accentStyle} aria-label="Registro rápido por empresa">
     <div className="quick-entry-heading">
       <div>
         <span className="panel-kicker">REGISTRO RÁPIDO</span>
@@ -604,6 +605,15 @@ export function QuickMovementEntry({
             <span>REGISTRAR EN</span>
             <span className="quick-entry-select-wrap"><select value={activePlatformId} onChange={(event) => changeEntryPlatform(event.target.value)} aria-label="Empresa de registro">{settings.platforms.map((platform) => <option key={platform.id} value={platform.id}>{platform.name}</option>)}</select><ChevronDown size={16} /></span>
           </label>
+          {showVariantPopover && <section className="quick-entry-platform-choice is-variant-popover" role="group" aria-label="Elegir modalidad de la empresa">
+            <div>
+              <p className="quick-entry-platform-choice-question" role="status" aria-live="polite">{platformChoiceQuestion(pendingPlatformChoices)}</p>
+              <small>{SpeechRecognition ? 'Toca una modalidad o dila por voz; revisa los datos antes de guardar.' : 'Toca una modalidad y revisa los datos antes de guardar.'}</small>
+            </div>
+            <div className="quick-entry-platform-choice-buttons">
+              {pendingPlatformChoices.map((choice) => <button type="button" key={choice.platformId} onClick={() => choosePendingPlatform(choice)} aria-label={`Registrar en ${choice.name}`}>{choice.name}</button>)}
+            </div>
+          </section>}
         </div>
         <div className="quick-entry-type-switch" role="group" aria-label="Tipo de movimiento">
           <button type="button" className={type === 'income' ? 'is-active income' : ''} aria-pressed={type === 'income'} onClick={() => changeType('income')}><ArrowDownLeft size={17} />Ingreso</button>
@@ -654,7 +664,7 @@ export function QuickMovementEntry({
         </div>
       </div>
 
-      {pendingChoiceList.length > 0 && <section className="quick-entry-platform-choice" role="group" aria-label={choosingSummaryPlatform ? 'Elegir empresa para el resumen' : 'Elegir empresa o modalidad'}>
+      {pendingChoiceList.length > 0 && !showVariantPopover && <section className="quick-entry-platform-choice" role="group" aria-label={choosingSummaryPlatform ? 'Elegir empresa para el resumen' : 'Elegir empresa o modalidad'}>
         <div>
           <p className="quick-entry-platform-choice-question" role="status" aria-live="polite">{platformChoiceQuestion(pendingChoiceList)}</p>
           <small>{choosingSummaryPlatform
