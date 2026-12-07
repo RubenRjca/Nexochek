@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="supported-color-schemes" content="dark" />
+    <title>Confirma tu correo | Nexochek</title>
+    <style>
+      @media only screen and (max-width: 600px) {
+        .email-shell { padding: 18px 10px !important; }
+        .email-card { padding: 28px 22px !important; }
+        .email-title { font-size: 28px !important; }
+        .email-footer { padding: 0 12px !important; }
+      }
+    </style>
+  </head>
+  <body style="margin:0; padding:0; background-color:#0b1220; color:#e7edf5; font-family:Arial,Helvetica,sans-serif; -webkit-text-size-adjust:100%;">
+    <div style="display:none; max-height:0; overflow:hidden; opacity:0; color:transparent;">Confirma tu correo para activar tu cuenta Nexochek.</div>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="width:100%; border-collapse:collapse; background-color:#0b1220;">
+      <tr>
+        <td class="email-shell" align="center" style="padding:42px 18px;">
+          <table role="presentation" class="email-container" width="100%" cellspacing="0" cellpadding="0" border="0" style="width:100%; max-width:560px; border-collapse:collapse;">
+            <tr>
+              <td style="padding:0 0 20px;">
+                <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="border-collapse:collapse;">
+                  <tr>
+                    <td align="center" valign="middle" width="42" height="42" style="width:42px; height:42px; border:1px solid #1e5a4b; border-radius:13px; background-color:#12372f; color:#7ce2bc; font-size:18px; font-weight:800; letter-spacing:-1px;">N</td>
+                    <td style="padding-left:11px; color:#f1f5f9; font-size:17px; font-weight:750; letter-spacing:-.4px;">Nexochek</td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+            <tr>
+              <td class="email-card" style="padding:38px 40px 34px; border:1px solid #263449; border-radius:22px; background-color:#111c2b; box-shadow:0 20px 55px rgba(0,0,0,.24);">
+                <p style="margin:0 0 12px; color:#65d6ab; font-size:11px; font-weight:800; letter-spacing:2px; text-transform:uppercase;">Tu jornada empieza con claridad</p>
+                <h1 class="email-title" style="margin:0 0 15px; color:#f5f8fb; font-size:34px; font-weight:750; letter-spacing:-1.3px; line-height:1.15;">Confirma tu correo</h1>
+                <p style="margin:0 0 26px; color:#b5c1d0; font-size:15px; line-height:1.75;">Gracias por sumarte a Nexochek. Confirma tu dirección de correo electrónico para activar tu cuenta y llevar tus ingresos, gastos y metas en un solo lugar.</p>
+                <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 25px; border-collapse:separate;">
+                  <tr>
+                    <td align="center" bgcolor="#35b88e" style="border-radius:11px; background-color:#35b88e;">
+                      <a href="{{ .ConfirmationURL }}" target="_blank" style="display:inline-block; padding:15px 24px; border:1px solid #54d5aa; border-radius:11px; color:#071912; font-size:14px; font-weight:800; text-decoration:none;">Confirmar mi correo</a>
+                    </td>
+                  </tr>
+                </table>
+                <p style="margin:0 0 9px; color:#93a2b4; font-size:12px; line-height:1.65;">Si el botón no abre, copia y pega este enlace en tu navegador:</p>
+                <p style="margin:0; overflow-wrap:anywhere; color:#76dcb7; font-size:12px; line-height:1.7;"><a href="{{ .ConfirmationURL }}" target="_blank" style="color:#76dcb7; text-decoration:underline;">{{ .ConfirmationURL }}</a></p>
+                <div style="height:1px; margin:27px 0 20px; background-color:#263449; line-height:1px;">&nbsp;</div>
+                <p style="margin:0; color:#8796a9; font-size:12px; line-height:1.7;">Si no creaste una cuenta en Nexochek, puedes ignorar este mensaje.</p>
+              </td>
+            </tr>
+            <tr>
+              <td class="email-footer" align="center" style="padding:20px 20px 0; color:#7f8da0; font-size:11px; line-height:1.7;">
+                <p style="margin:0 0 5px; color:#a8b5c4; font-weight:700;">Nexochek · Tu camino, tus números.</p>
+                <p style="margin:0;">Control diario para tu trabajo en movimiento.</p>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>

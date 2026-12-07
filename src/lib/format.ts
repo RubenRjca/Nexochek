@@ -1,9 +1,11 @@
+import { COUNTRIES } from '../data/defaults';
 import type { CurrencyCode, GoalPeriod, Movement, UserSettings } from '../types';
 
 const localeByCurrency: Record<CurrencyCode, string> = {
   VES: 'es-VE',
   COP: 'es-CO',
   PEN: 'es-PE',
+  USD: 'es-US',
 };
 
 export function formatMoney(value: number, currency: CurrencyCode, options?: { compact?: boolean; decimals?: number }) {
@@ -23,6 +25,34 @@ export function formatMoney(value: number, currency: CurrencyCode, options?: { c
 
 export function formatUsd(value: number) {
   return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 2 }).format(value);
+}
+
+export function getReferenceRate(currency: CurrencyCode) {
+  if (currency === 'USD') return 1;
+  return Object.values(COUNTRIES).find((country) => country.currency === currency)?.initialRate || 1;
+}
+
+export function convertCurrencyAmount(
+  amount: number,
+  sourceCurrency: CurrencyCode,
+  sourceExchangeRate: number | undefined,
+  targetCurrency: CurrencyCode,
+  targetExchangeRate: number | undefined,
+) {
+  if (!Number.isFinite(amount) || sourceCurrency === targetCurrency) return Number.isFinite(amount) ? amount : 0;
+  const sourceRate = Number.isFinite(sourceExchangeRate) && Number(sourceExchangeRate) > 0
+    ? Number(sourceExchangeRate)
+    : getReferenceRate(sourceCurrency);
+  const targetRate = Number.isFinite(targetExchangeRate) && Number(targetExchangeRate) > 0
+    ? Number(targetExchangeRate)
+    : getReferenceRate(targetCurrency);
+  const amountInUsd = sourceCurrency === 'USD' ? amount : amount / sourceRate;
+  return targetCurrency === 'USD' ? amountInUsd : amountInUsd * targetRate;
+}
+
+export function movementAmountInSettings(movement: Movement, amount: number, settings: UserSettings) {
+  const sourceCurrency = movement.currency || settings.currency;
+  return convertCurrencyAmount(amount, sourceCurrency, movement.exchangeRate, settings.currency, settings.exchangeRate);
 }
 
 export function formatShortDate(date: Date, weekday = false) {
@@ -58,13 +88,45 @@ export function isSameDay(a: Date | string, b: Date) {
 export function sumMovements(movements: Movement[], settings: UserSettings) {
   const incomes = movements.filter((item) => item.type === 'income');
   const expenses = movements.filter((item) => item.type === 'expense');
-  const gross = incomes.reduce((sum, item) => sum + item.amount, 0);
-  const tips = incomes.reduce((sum, item) => sum + item.tip, 0);
-  const expenseTotal = expenses.reduce((sum, item) => sum + item.amount, 0);
-  const commissions = incomes.reduce((sum, item) => sum + item.amount * (item.commissionRate ?? settings.platforms.find((platform) => platform.id === item.platformId)?.commission ?? 0) / 100, 0);
+  const gross = incomes.reduce((sum, item) => sum + movementAmountInSettings(item, item.amount, settings), 0);
+  const tips = incomes.reduce((sum, item) => sum + movementAmountInSettings(item, item.tip, settings), 0);
+  const expenseTotal = expenses.reduce((sum, item) => sum + movementAmountInSettings(item, item.amount, settings), 0);
+  const commissions = incomes.reduce((sum, item) => sum + movementAmountInSettings(item, item.amount * (item.commissionRate ?? settings.platforms.find((platform) => platform.id === item.platformId)?.commission ?? 0) / 100, settings), 0);
+  const cashIncome = incomes.filter((item) => item.paymentMethod === 'cash').reduce((sum, item) => sum + movementAmountInSettings(item, item.amount + item.tip, settings), 0);
+  const digitalIncome = incomes.filter((item) => item.paymentMethod !== 'cash').reduce((sum, item) => sum + movementAmountInSettings(item, item.amount + item.tip, settings), 0);
   const km = movements.reduce((sum, item) => sum + (item.type === 'income' ? item.km || 0 : 0), 0);
   const wear = km * settings.wearCostPerKm;
-  return { gross, tips, expenses: expenseTotal, commissions, wear, net: gross + tips - expenseTotal - commissions - wear, km, incomeCount: incomes.length };
+  const netBeforeMaintenance = gross + tips - expenseTotal - commissions - wear;
+  const workdayIncome = new Map<string, number>();
+  incomes.forEach((movement) => {
+    const key = localDateKey(movement.createdAt);
+    workdayIncome.set(key, (workdayIncome.get(key) || 0) + movementAmountInSettings(movement, movement.amount + movement.tip, settings));
+  });
+  const maintenanceReserve = settings.maintenanceReserveMode === 'percentage'
+    ? Array.from(workdayIncome.values()).reduce((sum, income) => sum + income * Math.min(100, Math.max(0, settings.maintenanceReservePercent)) / 100, 0)
+    : settings.maintenanceReserveMode === 'fixed'
+      ? workdayIncome.size * Math.max(0, settings.maintenanceReserveDailyAmount)
+      : 0;
+  return {
+    gross,
+    tips,
+    expenses: expenseTotal,
+    commissions,
+    wear,
+    maintenanceReserve,
+    netBeforeMaintenance,
+    cashIncome,
+    digitalIncome,
+    net: netBeforeMaintenance - maintenanceReserve,
+    km,
+    incomeCount: incomes.length,
+  };
+}
+
+export function countWorkdays(movements: Movement[]) {
+  return new Set(movements
+    .filter((movement) => movement.type === 'income' && Number.isFinite(new Date(movement.createdAt).getTime()))
+    .map((movement) => localDateKey(movement.createdAt))).size;
 }
 
 export function localDateKey(value: Date | string) {

@@ -1,0 +1,757 @@
+{
+  "version": "1.0",
+  "app": "Nexochek",
+  "total": 150,
+  "frases": [
+    {
+      "id": 1,
+      "texto": "Cada viaje suma; vas paso a paso hacia tu meta.",
+      "categoria": "constancia"
+    },
+    {
+      "id": 2,
+      "texto": "Tu constancia hoy construye tranquilidad en casa.",
+      "categoria": "familia"
+    },
+    {
+      "id": 3,
+      "texto": "Un buen día se arma entrega a entrega, sin perder el ritmo.",
+      "categoria": "enfoque"
+    },
+    {
+      "id": 4,
+      "texto": "El orden en tus números es el primer paso para que el dinero rinda.",
+      "categoria": "finanzas"
+    },
+    {
+      "id": 5,
+      "texto": "Hoy estás sembrando el sustento y el avance de los tuyos.",
+      "categoria": "familia"
+    },
+    {
+      "id": 6,
+      "texto": "No subestimes los montos pequeños: juntos hacen un gran cierre.",
+      "categoria": "dinero"
+    },
+    {
+      "id": 7,
+      "texto": "Tu esfuerzo en la calle tiene valor real. ¡Sigue firme!",
+      "categoria": "motivacion"
+    },
+    {
+      "id": 8,
+      "texto": "Controlar lo que ganas y lo que gastas te da el mando de tu día.",
+      "categoria": "finanzas"
+    },
+    {
+      "id": 9,
+      "texto": "Enfócate en tu meta de hoy; cada registro cuenta.",
+      "categoria": "enfoque"
+    },
+    {
+      "id": 10,
+      "texto": "Eres el motor que impulsa el bienestar de tu hogar.",
+      "categoria": "familia"
+    },
+    {
+      "id": 11,
+      "texto": "La disciplina diaria vence cualquier jornada lenta.",
+      "categoria": "constancia"
+    },
+    {
+      "id": 12,
+      "texto": "Saber exactamente cuánto te queda libre es trabajar con inteligencia.",
+      "categoria": "finanzas"
+    },
+    {
+      "id": 13,
+      "texto": "Buen ritmo: mantén la calma y sigue sumando.",
+      "categoria": "enfoque"
+    },
+    {
+      "id": 14,
+      "texto": "Tu trabajo honrado abre caminos y sostiene sueños.",
+      "categoria": "familia"
+    },
+    {
+      "id": 15,
+      "texto": "Cada bolívar y cada dólar bien administrado trabaja a tu favor.",
+      "categoria": "dinero"
+    },
+    {
+      "id": 16,
+      "texto": "Hoy es un buen día para superar tu propio récord.",
+      "categoria": "motivacion"
+    },
+    {
+      "id": 17,
+      "texto": "Paso firme, mente clara y cuentas al día.",
+      "categoria": "finanzas"
+    },
+    {
+      "id": 18,
+      "texto": "Lo que hoy parece poco, al final de la semana se nota.",
+      "categoria": "constancia"
+    },
+    {
+      "id": 19,
+      "texto": "Tu dedicación diaria es el respaldo más seguro para tu familia.",
+      "categoria": "familia"
+    },
+    {
+      "id": 20,
+      "texto": "Menos improvisación, más control: así crece tu ganancia libre.",
+      "categoria": "finanzas"
+    },
+    {
+      "id": 21,
+      "texto": "Sigue adelante, cada servicio completado te acerca a tu objetivo.",
+      "categoria": "enfoque"
+    },
+    {
+      "id": 22,
+      "texto": "El dinero respeta a quien lo mide y lo cuida.",
+      "categoria": "dinero"
+    },
+    {
+      "id": 23,
+      "texto": "Hoy tu trabajo es productivo; confía en tu constancia.",
+      "categoria": "motivacion"
+    },
+    {
+      "id": 24,
+      "texto": "Anotar tus gastos a tiempo protege tu esfuerzo del día.",
+      "categoria": "finanzas"
+    },
+    {
+      "id": 25,
+      "texto": "Detrás de cada jornada hay una familia orgullosa de tu empuje.",
+      "categoria": "familia"
+    },
+    {
+      "id": 26,
+      "texto": "Mantén el enfoque: una carrera más hace la diferencia.",
+      "categoria": "enfoque"
+    },
+    {
+      "id": 27,
+      "texto": "La prosperidad empieza cuando sabes a dónde va cada ingreso.",
+      "categoria": "dinero"
+    },
+    {
+      "id": 28,
+      "texto": "Tu actitud en la ruta convierte horas en resultados.",
+      "categoria": "motivacion"
+    },
+    {
+      "id": 29,
+      "texto": "Constancia hoy, tranquilidad mañana.",
+      "categoria": "constancia"
+    },
+    {
+      "id": 30,
+      "texto": "Cada meta cumplida nace de una decisión tomada hoy.",
+      "categoria": "enfoque"
+    },
+    {
+      "id": 31,
+      "texto": "Cuidar tu ganancia neta es respetar tu tiempo en la calle.",
+      "categoria": "finanzas"
+    },
+    {
+      "id": 32,
+      "texto": "Eres fuente de sustento, ejemplo y progreso para los tuyos.",
+      "categoria": "familia"
+    },
+    {
+      "id": 33,
+      "texto": "Un registro más, un paso más cerca de cerrar fuerte el día.",
+      "categoria": "constancia"
+    },
+    {
+      "id": 34,
+      "texto": "No trabajes a ciegas: mira tus números y toma el control.",
+      "categoria": "finanzas"
+    },
+    {
+      "id": 35,
+      "texto": "Tu esfuerzo de hoy tiene recompensa; sigue con buena energía.",
+      "categoria": "motivacion"
+    },
+    {
+      "id": 36,
+      "texto": "El ahorro empieza en los pequeños ajustes de cada jornada.",
+      "categoria": "dinero"
+    },
+    {
+      "id": 37,
+      "texto": "Paso a paso se construye una semana exitosa.",
+      "categoria": "constancia"
+    },
+    {
+      "id": 38,
+      "texto": "Tu familia siente el fruto de cada hora que dedicas con ganas.",
+      "categoria": "familia"
+    },
+    {
+      "id": 39,
+      "texto": "Mantén la mente fría y la meta clara.",
+      "categoria": "enfoque"
+    },
+    {
+      "id": 40,
+      "texto": "Cuando organizas tus ingresos, el dinero deja de escaparse.",
+      "categoria": "finanzas"
+    },
+    {
+      "id": 41,
+      "texto": "Excelente avance: sigue sumando con orden.",
+      "categoria": "motivacion"
+    },
+    {
+      "id": 42,
+      "texto": "Cada propina y cada servicio suman a tu libertad financiera.",
+      "categoria": "dinero"
+    },
+    {
+      "id": 43,
+      "texto": "La diferencia entre un día regular y uno bueno está en la constancia.",
+      "categoria": "constancia"
+    },
+    {
+      "id": 44,
+      "texto": "Trabajas con propósito, y eso se refleja en tus resultados.",
+      "categoria": "familia"
+    },
+    {
+      "id": 45,
+      "texto": "Haz que cada kilómetro y cada minuto cuenten.",
+      "categoria": "enfoque"
+    },
+    {
+      "id": 46,
+      "texto": "Tener claridad en tus cuentas te da paz al llegar a casa.",
+      "categoria": "finanzas"
+    },
+    {
+      "id": 47,
+      "texto": "Hoy vas por buen camino; no bajes el ritmo.",
+      "categoria": "motivacion"
+    },
+    {
+      "id": 48,
+      "texto": "El éxito diario es la suma de pequeños esfuerzos bien hechos.",
+      "categoria": "constancia"
+    },
+    {
+      "id": 49,
+      "texto": "Tu perseverancia sostiene tu hogar y abre nuevas oportunidades.",
+      "categoria": "familia"
+    },
+    {
+      "id": 50,
+      "texto": "Quien mide su progreso siempre encuentra cómo mejorar.",
+      "categoria": "finanzas"
+    },
+    {
+      "id": 51,
+      "texto": "Otro ingreso anotado: sigue construyendo tu meta del día.",
+      "categoria": "dinero"
+    },
+    {
+      "id": 52,
+      "texto": "La paciencia y el trabajo constante siempre dan frutos.",
+      "categoria": "constancia"
+    },
+    {
+      "id": 53,
+      "texto": "Eres el pilar que mantiene en marcha los planes de tu familia.",
+      "categoria": "familia"
+    },
+    {
+      "id": 54,
+      "texto": "Enfócate en lo que sí controlas: tu ritmo, tu trato y tus cuentas.",
+      "categoria": "enfoque"
+    },
+    {
+      "id": 55,
+      "texto": "Separar tus gastos te muestra lo que realmente ganas.",
+      "categoria": "finanzas"
+    },
+    {
+      "id": 56,
+      "texto": "Vas muy bien: cada movimiento registrado es claridad para ti.",
+      "categoria": "motivacion"
+    },
+    {
+      "id": 57,
+      "texto": "El dinero bien gestionado rinde más de lo que imaginas.",
+      "categoria": "dinero"
+    },
+    {
+      "id": 58,
+      "texto": "Sigue firme; las mejores jornadas se construyen con paciencia.",
+      "categoria": "constancia"
+    },
+    {
+      "id": 59,
+      "texto": "Tu dedicación diaria es una inversión directa en tu familia.",
+      "categoria": "familia"
+    },
+    {
+      "id": 60,
+      "texto": "Una meta clara convierte una jornada común en un logro.",
+      "categoria": "enfoque"
+    },
+    {
+      "id": 61,
+      "texto": "Anotar cada movimiento te evita fugas silenciosas de dinero.",
+      "categoria": "finanzas"
+    },
+    {
+      "id": 62,
+      "texto": "Tu trabajo tiene dignidad, fuerza y propósito.",
+      "categoria": "motivacion"
+    },
+    {
+      "id": 63,
+      "texto": "Suma con enfoque, gasta con cabeza y avanza con seguridad.",
+      "categoria": "dinero"
+    },
+    {
+      "id": 64,
+      "texto": "No importa qué tan lento empiece el día, importa cómo lo cierras.",
+      "categoria": "constancia"
+    },
+    {
+      "id": 65,
+      "texto": "Cada logro tuyo es una alegría compartida en casa.",
+      "categoria": "familia"
+    },
+    {
+      "id": 66,
+      "texto": "Mantén tu objetivo a la vista; ya estás más cerca.",
+      "categoria": "enfoque"
+    },
+    {
+      "id": 67,
+      "texto": "Conocer tu ganancia libre te permite planificar sin estrés.",
+      "categoria": "finanzas"
+    },
+    {
+      "id": 68,
+      "texto": "Sigue sumando: tu esfuerzo constante marca la diferencia.",
+      "categoria": "motivacion"
+    },
+    {
+      "id": 69,
+      "texto": "El hábito de registrar tus finanzas te pone un paso adelante.",
+      "categoria": "dinero"
+    },
+    {
+      "id": 70,
+      "texto": "Un día productivo empieza con orden y termina con satisfacción.",
+      "categoria": "constancia"
+    },
+    {
+      "id": 71,
+      "texto": "Lo que construyes hoy con esfuerzo será el respaldo de mañana.",
+      "categoria": "familia"
+    },
+    {
+      "id": 72,
+      "texto": "Concéntrate en el siguiente paso; la meta se alcanza sumando.",
+      "categoria": "enfoque"
+    },
+    {
+      "id": 73,
+      "texto": "Tu bolsillo agradece cada gasto que decides controlar.",
+      "categoria": "finanzas"
+    },
+    {
+      "id": 74,
+      "texto": "¡Buen trabajo! Cada servicio suma a tu bienestar.",
+      "categoria": "motivacion"
+    },
+    {
+      "id": 75,
+      "texto": "La estabilidad financiera se construye con decisiones diarias.",
+      "categoria": "dinero"
+    },
+    {
+      "id": 76,
+      "texto": "La constancia en la calle se traduce en tranquilidad en la mesa.",
+      "categoria": "familia"
+    },
+    {
+      "id": 77,
+      "texto": "Hoy estás haciendo que las cosas pasen. ¡Sigue así!",
+      "categoria": "motivacion"
+    },
+    {
+      "id": 78,
+      "texto": "Cada cifra registrada es una prueba real de tu esfuerzo.",
+      "categoria": "constancia"
+    },
+    {
+      "id": 79,
+      "texto": "Administrar bien lo poco te prepara para manejar mucho más.",
+      "categoria": "dinero"
+    },
+    {
+      "id": 80,
+      "texto": "Tu compromiso diario es el motor de tu progreso.",
+      "categoria": "enfoque"
+    },
+    {
+      "id": 81,
+      "texto": "Cuando cuidas tus números, cuidas el futuro de los tuyos.",
+      "categoria": "familia"
+    },
+    {
+      "id": 82,
+      "texto": "Respira, mantén buen ánimo y sigue sumando a tu cuenta.",
+      "categoria": "motivacion"
+    },
+    {
+      "id": 83,
+      "texto": "El control financiero no es restricción, es libertad.",
+      "categoria": "finanzas"
+    },
+    {
+      "id": 84,
+      "texto": "Cada jornada bien llevada fortalece tu estabilidad.",
+      "categoria": "constancia"
+    },
+    {
+      "id": 85,
+      "texto": "Tu esfuerzo de hoy vale oro para quienes dependen de ti.",
+      "categoria": "familia"
+    },
+    {
+      "id": 86,
+      "texto": "Enfócate en cerrar el día con cuentas claras y mente tranquila.",
+      "categoria": "enfoque"
+    },
+    {
+      "id": 87,
+      "texto": "Un pequeño excedente hoy es un gran alivio mañana.",
+      "categoria": "dinero"
+    },
+    {
+      "id": 88,
+      "texto": "Vas avanzando con firmeza; confía en tu ritmo.",
+      "categoria": "motivacion"
+    },
+    {
+      "id": 89,
+      "texto": "La disciplina con tus ingresos transforma tu economía.",
+      "categoria": "finanzas"
+    },
+    {
+      "id": 90,
+      "texto": "Paso a paso, carrera a carrera, estás cumpliendo.",
+      "categoria": "constancia"
+    },
+    {
+      "id": 91,
+      "texto": "Eres ejemplo de trabajo duro y superación en tu hogar.",
+      "categoria": "familia"
+    },
+    {
+      "id": 92,
+      "texto": "Mantén la calma en el tráfico y la claridad en tus metas.",
+      "categoria": "enfoque"
+    },
+    {
+      "id": 93,
+      "texto": "Hacer rendir tu jornada es una habilidad que dominas cada día más.",
+      "categoria": "finanzas"
+    },
+    {
+      "id": 94,
+      "texto": "¡Excelente registro! Cada movimiento te acerca a tu meta.",
+      "categoria": "motivacion"
+    },
+    {
+      "id": 95,
+      "texto": "El dinero trabaja mejor cuando tienes claro tu objetivo.",
+      "categoria": "dinero"
+    },
+    {
+      "id": 96,
+      "texto": "La suma de tus días constantes crea grandes resultados.",
+      "categoria": "constancia"
+    },
+    {
+      "id": 97,
+      "texto": "Cada esfuerzo tuyo lleva bienestar directo a tu familia.",
+      "categoria": "familia"
+    },
+    {
+      "id": 98,
+      "texto": "Sigue enfocado: hoy puedes lograr un cierre excelente.",
+      "categoria": "enfoque"
+    },
+    {
+      "id": 99,
+      "texto": "Saber cuánto ganas por hora te ayuda a trabajar más inteligente.",
+      "categoria": "finanzas"
+    },
+    {
+      "id": 100,
+      "texto": "Tu energía y constancia hacen que cada día cuente.",
+      "categoria": "motivacion"
+    },
+    {
+      "id": 101,
+      "texto": "Protege tu ganancia neta: ahí está el verdadero fruto del día.",
+      "categoria": "dinero"
+    },
+    {
+      "id": 102,
+      "texto": "No te detengas por una hora floja; el día aún tiene mucho por dar.",
+      "categoria": "constancia"
+    },
+    {
+      "id": 103,
+      "texto": "Tu familia cuenta con tu fuerza y tú cuentas con tu disciplina.",
+      "categoria": "familia"
+    },
+    {
+      "id": 104,
+      "texto": "Orden en la app, claridad en tu bolsillo.",
+      "categoria": "finanzas"
+    },
+    {
+      "id": 105,
+      "texto": "Vas por buen rumbo; sigue sumando con actitud positiva.",
+      "categoria": "motivacion"
+    },
+    {
+      "id": 106,
+      "texto": "Cada meta diaria alcanzada fortalece tu confianza.",
+      "categoria": "enfoque"
+    },
+    {
+      "id": 107,
+      "texto": "El ahorro constante nace de registrar con honestidad.",
+      "categoria": "dinero"
+    },
+    {
+      "id": 108,
+      "texto": "La perseverancia convierte el trabajo diario en estabilidad.",
+      "categoria": "constancia"
+    },
+    {
+      "id": 109,
+      "texto": "Tu trabajo honesto es motivo de orgullo para los tuyos.",
+      "categoria": "familia"
+    },
+    {
+      "id": 110,
+      "texto": "Revisa tu avance, ajusta el paso y sigue adelante.",
+      "categoria": "enfoque"
+    },
+    {
+      "id": 111,
+      "texto": "Cada ingreso sumado es un paso hacia tus próximos proyectos.",
+      "categoria": "dinero"
+    },
+    {
+      "id": 112,
+      "texto": "Buen ritmo de trabajo: sigue construyendo tu semana.",
+      "categoria": "motivacion"
+    },
+    {
+      "id": 113,
+      "texto": "Las finanzas sanas empiezan con el hábito de anotar hoy.",
+      "categoria": "finanzas"
+    },
+    {
+      "id": 114,
+      "texto": "Tu constancia es tu mejor herramienta de trabajo.",
+      "categoria": "constancia"
+    },
+    {
+      "id": 115,
+      "texto": "Lo que hoy ganas con esfuerzo sostiene lo más importante: tu hogar.",
+      "categoria": "familia"
+    },
+    {
+      "id": 116,
+      "texto": "Mantén la concentración; cada servicio bien hecho abre puertas.",
+      "categoria": "enfoque"
+    },
+    {
+      "id": 117,
+      "texto": "Un cierre ordenado hoy te prepara para arrancar fuerte mañana.",
+      "categoria": "finanzas"
+    },
+    {
+      "id": 118,
+      "texto": "¡Sigue así! Tu dedicación se nota en cada avance.",
+      "categoria": "motivacion"
+    },
+    {
+      "id": 119,
+      "texto": "El valor de tu trabajo se multiplica cuando lo administras bien.",
+      "categoria": "dinero"
+    },
+    {
+      "id": 120,
+      "texto": "La clave está en no rendirse y mantener el paso firme.",
+      "categoria": "constancia"
+    },
+    {
+      "id": 121,
+      "texto": "Cada jornada completada es un regalo de estabilidad para tu familia.",
+      "categoria": "familia"
+    },
+    {
+      "id": 122,
+      "texto": "Enfócate en tu meta: estás más cerca de lo que crees.",
+      "categoria": "enfoque"
+    },
+    {
+      "id": 123,
+      "texto": "Tener tus números claros te da seguridad para decidir.",
+      "categoria": "finanzas"
+    },
+    {
+      "id": 124,
+      "texto": "Tu esfuerzo diario siempre encuentra su recompensa.",
+      "categoria": "motivacion"
+    },
+    {
+      "id": 125,
+      "texto": "Cada moneda cuidada hoy es tranquilidad financiera mañana.",
+      "categoria": "dinero"
+    },
+    {
+      "id": 126,
+      "texto": "Paso firme en cada ruta, claridad total en tus ganancias.",
+      "categoria": "constancia"
+    },
+    {
+      "id": 127,
+      "texto": "Eres el respaldo firme que impulsa los sueños de tu familia.",
+      "categoria": "familia"
+    },
+    {
+      "id": 128,
+      "texto": "No pierdas de vista lo que ya lograste hoy; vas muy bien.",
+      "categoria": "enfoque"
+    },
+    {
+      "id": 129,
+      "texto": "Controlar tus gastos es darle un aumento inmediato a tu ingreso.",
+      "categoria": "finanzas"
+    },
+    {
+      "id": 130,
+      "texto": "Hoy tu trabajo suma, avanza y construye.",
+      "categoria": "motivacion"
+    },
+    {
+      "id": 131,
+      "texto": "La riqueza empieza por respetar y ordenar lo que ya produces.",
+      "categoria": "dinero"
+    },
+    {
+      "id": 132,
+      "texto": "Cada día que cumples con tu meta fortaleces tu futuro.",
+      "categoria": "constancia"
+    },
+    {
+      "id": 133,
+      "texto": "Tu entrega diaria llena de respaldo y esperanza a tu hogar.",
+      "categoria": "familia"
+    },
+    {
+      "id": 134,
+      "texto": "Sigue con buen paso; cada registro te acerca al objetivo.",
+      "categoria": "enfoque"
+    },
+    {
+      "id": 135,
+      "texto": "Cuentas claras, mente en paz y bolsillo protegido.",
+      "categoria": "finanzas"
+    },
+    {
+      "id": 136,
+      "texto": "¡Excelente! Otro paso firme en tu jornada de hoy.",
+      "categoria": "motivacion"
+    },
+    {
+      "id": 137,
+      "texto": "Hacer seguimiento diario es el secreto de quienes prosperan.",
+      "categoria": "dinero"
+    },
+    {
+      "id": 138,
+      "texto": "Tu disciplina de hoy es la libertad financiera de mañana.",
+      "categoria": "constancia"
+    },
+    {
+      "id": 139,
+      "texto": "Cada esfuerzo en la calle tiene sentido cuando piensas en los tuyos.",
+      "categoria": "familia"
+    },
+    {
+      "id": 140,
+      "texto": "Mantén el enfoque en lo esencial y cierra el día con orgullo.",
+      "categoria": "enfoque"
+    },
+    {
+      "id": 141,
+      "texto": "Tu trabajo constante merece cuentas ordenadas y resultados visibles.",
+      "categoria": "finanzas"
+    },
+    {
+      "id": 142,
+      "texto": "Vas sumando con inteligencia y buen ánimo. ¡Adelante!",
+      "categoria": "motivacion"
+    },
+    {
+      "id": 143,
+      "texto": "Cada ingreso registrado te demuestra de lo que eres capaz.",
+      "categoria": "dinero"
+    },
+    {
+      "id": 144,
+      "texto": "La constancia diaria es el puente entre tus metas y tus logros.",
+      "categoria": "constancia"
+    },
+    {
+      "id": 145,
+      "texto": "Tu hogar prospera gracias a tu dedicación de cada día.",
+      "categoria": "familia"
+    },
+    {
+      "id": 146,
+      "texto": "Un paso más, un registro más: estás haciendo un gran trabajo.",
+      "categoria": "enfoque"
+    },
+    {
+      "id": 147,
+      "texto": "Administra tu día con visión y disfruta el fruto de tu esfuerzo.",
+      "categoria": "finanzas"
+    },
+    {
+      "id": 148,
+      "texto": "Hoy estás construyendo progreso real para ti y tu familia.",
+      "categoria": "familia"
+    },
+    {
+      "id": 149,
+      "texto": "El éxito no es suerte: es constancia, orden y buena actitud.",
+      "categoria": "constancia"
+    },
+    {
+      "id": 150,
+      "texto": "Tu jornada de hoy es un éxito en marcha. ¡Sigue sumando!",
+      "categoria": "motivacion"
+    }
+  ]
+}

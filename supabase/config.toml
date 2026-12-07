@@ -1,0 +1,7 @@
+project_id = "ldxgqzkzylimapbkdnxb"
+
+[functions.nexochek-payments-server]
+verify_jwt = true
+
+[functions.nexochek-binance-webhook]
+verify_jwt = false

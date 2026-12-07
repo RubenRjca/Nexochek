@@ -1,14 +1,15 @@
 import { useState } from 'react';
-import { ArrowUpRight, Menu, X } from 'lucide-react';
+import { Menu, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Brand } from './Brand';
+import { ThemeToggle } from './ThemeToggle';
 
 const links = [
+  { label: 'Funciones', href: '#beneficios' },
   { label: 'Cómo funciona', href: '#como-funciona' },
-  { label: 'Beneficios', href: '#beneficios' },
   { label: 'Comparativa', href: '#comparativa' },
-  { label: 'Países', href: '#paises' },
-  { label: 'Planes', href: '#planes' },
+  { label: 'Paquetes', href: '#planes' },
+  { label: 'Reseñas', href: '#resenas' },
 ];
 
 export function PublicHeader() {
@@ -21,15 +22,14 @@ export function PublicHeader() {
           {links.map((link) => <a key={link.href} href={link.href} onClick={() => setOpen(false)}>{link.label}</a>)}
           <div className="mobile-nav-actions">
             <Link className="button button-ghost button-small" to="/login" onClick={() => setOpen(false)}>Iniciar sesión</Link>
-            <Link className="button button-soft button-small" to="/registro" onClick={() => setOpen(false)}>Registrarse</Link>
-            <Link className="button button-primary button-small" to="/login?next=/app" onClick={() => setOpen(false)}>Entrar a la App <ArrowUpRight size={15} /></Link>
+            <Link className="button button-primary button-small" to="/registro" onClick={() => setOpen(false)}>Registrarse</Link>
           </div>
         </nav>
         <div className="public-actions">
           <Link className="header-login" to="/login">Iniciar sesión</Link>
           <Link className="header-login header-register" to="/registro">Registrarse</Link>
-          <Link className="button button-primary button-small" to="/login?next=/app">Entrar a la App <ArrowUpRight size={15} /></Link>
         </div>
+        <ThemeToggle className="theme-toggle--public" />
         <button className="mobile-menu-button" type="button" aria-label={open ? 'Cerrar menú' : 'Abrir menú'} aria-expanded={open} onClick={() => setOpen((value) => !value)}>
           {open ? <X size={21} /> : <Menu size={21} />}
         </button>

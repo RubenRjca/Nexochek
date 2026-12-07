@@ -1,7 +1,10 @@
 import { useEffect, type ReactNode } from 'react';
 import { X } from 'lucide-react';
+import { useBackDismissal } from '../context/BackButtonContext';
 
 export function Modal({ title, eyebrow, children, onClose, size = 'regular' }: { title: string; eyebrow?: string; children: ReactNode; onClose: () => void; size?: 'regular' | 'wide' }) {
+  useBackDismissal(true, onClose, 80);
+
   useEffect(() => {
     const handler = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose(); };
     window.addEventListener('keydown', handler);
