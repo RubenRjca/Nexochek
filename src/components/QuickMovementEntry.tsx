@@ -496,7 +496,7 @@ export function QuickMovementEntry({
       {pendingPlatformChoices.length > 0 && <section className="quick-entry-platform-choice" role="group" aria-label="Elegir empresa o modalidad">
         <div>
           <p className="quick-entry-platform-choice-question" role="status" aria-live="polite">{platformChoiceQuestion(pendingPlatformChoices)}</p>
-          <small>Toca una opción o dicta la modalidad.</small>
+          <small>{SpeechRecognition ? 'Toca una opción o usa el micrófono para dictar la modalidad.' : 'Toca una opción para elegir la modalidad.'}</small>
         </div>
         <div className="quick-entry-platform-choice-buttons">
           {pendingPlatformChoices.map((choice) => <button type="button" key={choice.platformId} onClick={() => choosePendingPlatform(choice)} aria-label={`Registrar en ${choice.name}`}>{choice.name}</button>)}
