@@ -178,6 +178,8 @@ interface NamedPlatformMatch extends TextSpan {
 interface NamedPlatformCandidates {
   exactNames: NamedPlatformMatch[];
   aliases: NamedPlatformMatch[];
+  contextualAliases: NamedPlatformMatch[];
+  contextualBrands: NamedPlatformMatch[];
   fuzzy: NamedPlatformMatch[];
 }
 
@@ -196,10 +198,27 @@ function hasPlatformSelectionContext(text: string, span: TextSpan) {
   const before = text.slice(Math.max(0, span.start - 56), span.start);
   const after = text.slice(span.end, Math.min(text.length, span.end + 56));
   if (/(?:\b(?:en|de|del|por|para|con|desde|hasta|via|empresa|compania|plataforma|canal|modalidad|registro|registrar|registra|seleccionar|selecciona|usar|uso|trabajo|trabaje)\b)\s*$/.test(before)) return true;
+  if (/\b(?:tu|mi)\s+(?:moto|motos|servicio|empresa|canal)\s*$/.test(before)) return true;
   if (/^\s*(?:empresa|compania|plataforma|canal|modalidad)\b/.test(after)) return true;
   const movementCue = /\b(?:ingreso|ingresos|servicio|servicios|viaje|viajes|carrera|carreras|hice|cobre|cobro|recibi|recibo|recaude|facture|me\s+pagaron|me\s+entro|maneje|conduje|registrar|registra)\b/.test(text);
   const startsWithEntryData = /^\s*(?:\d|monto|propina|tip|km|kilometro|distancia)\b/.test(after);
   return span.start === 0 && (movementCue || startsWithEntryData || span.end === text.trim().length);
+}
+
+function hasAdjacentPlatformName(
+  spokenTokens: Array<TextSpan & { text: string }>,
+  span: TextSpan,
+  platform: QuickVoicePlatformChoice,
+) {
+  return platformNameWords(platform.name).some((nameWord) => spokenTokens.some((token) => {
+    if (token.end > span.start || span.start - token.end > 24) return false;
+    const normalizedName = phoneticSpanishToken(nameWord);
+    const normalizedToken = phoneticSpanishToken(token.text);
+    const shortestLength = Math.min(normalizedName.length, normalizedToken.length);
+    if (shortestLength < 3) return false;
+    const maxDistance = shortestLength <= 7 ? 1 : 2;
+    return editDistance(normalizedToken, normalizedName) <= maxDistance;
+  }));
 }
 
 function findNamedPlatformCandidates(text: string, platforms: QuickVoicePlatformChoice[], allowContextlessFuzzy = false): NamedPlatformCandidates {
@@ -207,7 +226,6 @@ function findNamedPlatformCandidates(text: string, platforms: QuickVoicePlatform
     .map((span) => ({ ...span, platformId: platform.platformId, name: platform.name, score: normalizeWords(name).length }))));
   const aliases = platforms.flatMap((platform) => platformNameWords(platform.name).flatMap((word) => wordForms(word).flatMap((form) => findPhrases(text, form)
     .map((span) => ({ ...span, platformId: platform.platformId, name: platform.name, score: word.length })))));
-
   const spokenTokens = [...text.matchAll(/[a-z]+/g)].flatMap((match) => match.index === undefined
     ? []
     : [{ text: match[0], start: match.index, end: match.index + match[0].length }]);
@@ -228,7 +246,26 @@ function findNamedPlatformCandidates(text: string, platforms: QuickVoicePlatform
       }];
     });
   }));
-  return { exactNames, aliases, fuzzy };
+  const contextualAliases = platforms.flatMap((platform) => {
+    const genericWords = [...new Set(platformNameVariants(platform.name)
+      .flatMap((variant) => normalizeWords(variant).split(' '))
+      .filter((word) => word.length > 2 && GENERIC_PLATFORM_WORDS.has(word)))];
+    return genericWords.flatMap((word) => findPhrases(text, word)
+      .filter((span) => allowContextlessFuzzy || hasPlatformSelectionContext(text, span) || hasAdjacentPlatformName(spokenTokens, span, platform))
+      .map((span) => ({ ...span, platformId: platform.platformId, name: platform.name, score: word.length })));
+  });
+  const hasVehicleContext = (span: TextSpan) => /\b(?:tu|mi)\s+(?:moto|motos|carro|carros|auto|autos|vehiculo|vehiculos)\s*$/.test(
+    text.slice(Math.max(0, span.start - 40), span.start),
+  );
+  const contextualBrands = platforms.flatMap((platform) => {
+    const channelWords = normalizeWords(platform.name).split(' ');
+    const isRideChannel = channelWords.some((word) => ['ride', 'rides', 'rider', 'riders', 'driver', 'drivers', 'moto', 'motos', 'taxi', 'taxista'].includes(word));
+    if (!isRideChannel) return [];
+    return [...aliases, ...fuzzy]
+      .filter((match) => match.platformId === platform.platformId && hasVehicleContext(match))
+      .map((match) => ({ ...match, score: match.score + 1000 }));
+  });
+  return { exactNames, aliases, contextualAliases, contextualBrands, fuzzy };
 }
 
 function resolveNamedPlatformMatches(matches: NamedPlatformMatch[], platforms: QuickVoicePlatformChoice[]): PlatformMatch | undefined {
@@ -252,7 +289,7 @@ function resolveNamedPlatformMatches(matches: NamedPlatformMatch[], platforms: Q
 
 function platformMentionRanges(text: string, platforms: QuickVoicePlatformChoice[]) {
   const candidates = findNamedPlatformCandidates(text, platforms);
-  const ranges = [...candidates.exactNames, ...candidates.aliases, ...candidates.fuzzy];
+  const ranges = [...candidates.exactNames, ...candidates.aliases, ...candidates.contextualAliases, ...candidates.contextualBrands, ...candidates.fuzzy];
   const unique = new Map<string, TextSpan>();
   ranges.forEach((range) => unique.set(`${range.start}:${range.end}`, { start: range.start, end: range.end }));
   return [...unique.values()];
@@ -261,7 +298,16 @@ function platformMentionRanges(text: string, platforms: QuickVoicePlatformChoice
 function findPlatformMatch(text: string, settings: UserSettings): PlatformMatch | undefined {
   const platforms = settings.platforms.map((platform) => ({ platformId: platform.id, name: platform.name }));
   const candidates = findNamedPlatformCandidates(text, platforms);
-  return resolveNamedPlatformMatches(candidates.exactNames.length ? candidates.exactNames : candidates.aliases.length ? candidates.aliases : candidates.fuzzy, platforms);
+  const matches = candidates.exactNames.length
+    ? candidates.exactNames
+    : candidates.contextualAliases.length
+      ? candidates.contextualAliases
+      : candidates.contextualBrands.length
+        ? candidates.contextualBrands
+        : candidates.aliases.length
+          ? candidates.aliases
+          : candidates.fuzzy;
+  return resolveNamedPlatformMatches(matches, platforms);
 }
 
 function wordForms(word: string) {
@@ -281,7 +327,15 @@ export function matchQuickVoicePlatformChoice(
   if (!normalized) return undefined;
 
   const candidates = findNamedPlatformCandidates(normalized, choices, true);
-  const matches = candidates.exactNames.length ? candidates.exactNames : candidates.aliases.length ? candidates.aliases : candidates.fuzzy;
+  const matches = candidates.exactNames.length
+    ? candidates.exactNames
+    : candidates.contextualAliases.length
+      ? candidates.contextualAliases
+      : candidates.contextualBrands.length
+        ? candidates.contextualBrands
+        : candidates.aliases.length
+          ? candidates.aliases
+          : candidates.fuzzy;
   const platformIds = [...new Set(matches.map((match) => match.platformId))];
   if (platformIds.length !== 1) return undefined;
   const bestMatch = matches.filter((match) => match.platformId === platformIds[0])
@@ -625,12 +679,12 @@ function findVoiceNoteInstruction(text: string): VoiceNoteInstruction {
 }
 
 function withLeadingConnector(text: string, span: TextSpan): TextSpan {
-  const prefixStart = Math.max(0, span.start - 16);
+  const prefixStart = Math.max(0, span.start - 24);
   const prefix = text.slice(prefixStart, span.start);
+  const context = /(?:\b(?:en|de|del|por|para|con)\s+)?\b(?:tu|mi)\s+(?:moto|motos|delivery|reparto|servicio|empresa|canal)\s+$/.exec(prefix);
+  if (context) return { start: prefixStart + context.index, end: span.end };
   const connector = /\b(?:en|de|del|por|para|con|a|al)\s+$/.exec(prefix);
-  return connector
-    ? { start: prefixStart + connector.index, end: span.end }
-    : span;
+  return connector ? { start: prefixStart + connector.index, end: span.end } : span;
 }
 
 function localNoteRanges(text: string, body: TextSpan, spans: TextSpan[]) {
@@ -658,15 +712,15 @@ function buildNote(
   });
   const removalRanges = [
     ...numberRanges.values(),
-    ...platformSpans,
-    ...(paymentSpan ? [paymentSpan] : []),
+    ...platformSpans.map((span) => withLeadingConnector(text, span)),
+    ...(paymentSpan ? [withLeadingConnector(text, paymentSpan)] : []),
   ];
 
   if (noteInstruction.body) {
     const body = noteInstruction.body;
     let note = removeRanges(text.slice(body.start, body.end), localNoteRanges(text, body, [...platformSpans, ...(paymentSpan ? [paymentSpan] : [])]));
     note = note
-      .replace(/\b(?:por\s+favor|registra(?:r|do|da)?|registre|anota(?:r)?|agrega(?:r)?|apunta(?:r)?|selecciona(?:r)?|elige|elijo|usa(?:r)?|cambia(?:r)?|guarda(?:r)?|hice|hizo|hicieron|ingrese|ingresa|ingresaron|gaste|gastado|gastada|gastar|gastaron|gastamos|pague|pagar|pagaste|pagaron|cobre|cobro|cobrado|recibi|recibo|recibieron|recaude|facture|servicio(?:s)?|entrega|entregas)\b/g, ' ')
+      .replace(/\b(?:por\s+favor|registra(?:r|do|da)?|registre|anota(?:r)?|agrega(?:r)?|apunta(?:r)?|selecciona(?:r)?|elige|elijo|usa(?:r)?|cambia(?:r)?|guarda(?:r)?|hice|hizo|hicieron|ingrese|ingresa|ingresaron|gaste|gastado|gastada|gastar|gastaron|gastamos|pague|pagar|pagaste|pagaron|cobre|cobro|cobrado|recibi|recibo|recibieron|recaude|facture)\b/g, ' ')
       .replace(/[^a-z0-9\s'-]/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
