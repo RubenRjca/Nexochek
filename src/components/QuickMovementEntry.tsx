@@ -393,7 +393,7 @@ export function QuickMovementEntry({
     const nextTip = parsed.tip !== undefined ? String(parsed.tip).replace('.', ',') : tip;
     const nextTipVisible = parsed.tip !== undefined ? true : tipVisible;
     const nextKm = parsed.km !== undefined ? String(parsed.km).replace('.', ',') : km;
-    const nextNote = parsed.note !== undefined ? parsed.note : note;
+    const nextNote = parsed.clearNote ? '' : parsed.note !== undefined ? parsed.note : note;
     const nextCategory = parsed.type === 'expense' ? parsed.category || expenseCategories[0] : category;
     const nextEncomienda = parsed.encomienda ? true : encomienda;
     const nextPaymentMethod = parsed.paymentMethod || paymentMethod;

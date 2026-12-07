@@ -21,6 +21,7 @@ export interface ParsedQuickVoiceEntry {
   platformChoices?: QuickVoicePlatformChoice[];
   category?: string;
   note?: string;
+  clearNote?: boolean;
   tip?: number;
   km?: number;
   encomienda?: boolean;
@@ -86,8 +87,9 @@ const NUMBER_WORDS: Record<string, number> = {
 const GENERIC_PLATFORM_WORDS = new Set(['moto', 'motos', 'rides', 'ride', 'delivery', 'eats', 'food', 'linea', 'local', 'urbano', 'urbanos']);
 const EXPENSE_TERMS = /\b(?:gasto|gastos|gaste|gastado|gastada|he\s+gastado|me\s+gaste|se\s+me\s+(?:fueron|fue)|gastar|gastaron|gastamos|pague|pagar|pagaste|cobraron|eche|echar|compre|comprar|compra|costo|me\s+costo|me\s+salio|salio|meti|inverti|tanquee|repostar|repostaje|tanqueos?|gas|gasolinas?|combustibles?|naftas?|peajes?|tolls?|mantenimientos?|aceites?|repuestos?|llantas?|comidas?|almuerzos?|desayunos?|cenas?|mercados?|alimentacion|estacionamientos?|parqueaderos?|parkings?|talleres?)\b/;
 const INCOME_TERMS = /\b(?:ingreso|ingresos|ingrese|ingresa|ingresaron|cobre|cobro|cobrado|recibi|recibo|recibieron|me\s+pagaron|pagaron|me\s+entro|entro|me\s+entra|entraron|me\s+cayo|gane|ganancia|ganancias|genere|produje|hice|recorri|recorrido|recorrio|maneje|conduje|recaude|facture|vend[iy]|venta|servicio|servicios|viaje|viajes|carrera|carreras|encomiendas?|envios?|entregas?|delivery)\b/;
+const AMOUNT_TAG = /\b(?:monto|montos|importe|importes|valor|valores)\b/g;
 const TIP_TAG = /\b(?:propinas?|propinitas?|tips?|gratificaciones?|yapas?)\b/g;
-const KM_TAG = /\b(?:km|kms|kilometro|kilometros|kilometraje|kilometrajes)\b/g;
+const KM_TAG = /\b(?:km|kms|kilometro|kilometros|kilometraje|kilometrajes|distancia)\b/g;
 
 function normalizeText(value: string) {
   return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('es');
@@ -127,55 +129,139 @@ function platformNameVariants(name: string) {
   return [...new Set([name, camelCaseExpanded])];
 }
 
-function findPlatformMatch(text: string, settings: UserSettings): PlatformMatch | undefined {
-  const exactMatches = settings.platforms.flatMap((platform) => platformNameVariants(platform.name).flatMap((name) => {
-    const span = findPhrase(text, name);
-    return span ? [{ ...span, platformId: platform.id, name: platform.name, score: normalizeWords(name).length }] : [];
-  })).sort((a, b) => a.start - b.start || b.score - a.score || b.end - a.end);
+function platformNameWords(name: string) {
+  return [...new Set(platformNameVariants(name)
+    .flatMap((variant) => normalizeWords(variant).split(' '))
+    .filter((word) => word.length > 2 && !GENERIC_PLATFORM_WORDS.has(word)))];
+}
 
-  if (exactMatches.length) {
-    const earliestStart = exactMatches[0].start;
-    const earliestMatches = exactMatches.filter((match) => match.start === earliestStart);
-    const bestScore = Math.max(...earliestMatches.map((match) => match.score));
-    const bestMatches = earliestMatches.filter((match) => match.score === bestScore);
-    const bestIds = [...new Set(bestMatches.map((match) => match.platformId))];
-    const bestMatch = bestMatches.sort((a, b) => b.end - a.end)[0];
-    if (bestIds.length === 1) return { ...bestMatch, platformId: bestIds[0] };
-    return {
-      ...bestMatch,
-      platformId: undefined,
-      options: bestIds.flatMap((id) => {
-        const platform = settings.platforms.find((item) => item.id === id);
-        return platform ? [{ platformId: platform.id, name: platform.name }] : [];
-      }),
-    };
+function phoneticSpanishToken(value: string) {
+  return value
+    .replace(/h/g, '')
+    .replace(/qu/g, 'k')
+    .replace(/c(?=[ei])/g, 's')
+    .replace(/c/g, 'k')
+    .replace(/z/g, 's')
+    .replace(/v/g, 'b')
+    .replace(/ll/g, 'y')
+    .replace(/y/g, 'i')
+    .replace(/j/g, 'x')
+    .replace(/g(?=[ei])/g, 'x')
+    .replace(/rr/g, 'r')
+    .replace(/(.)\1+/g, '$1');
+}
+
+function editDistance(first: string, second: string) {
+  const previous = Array.from({ length: second.length + 1 }, (_, index) => index);
+  for (let row = 1; row <= first.length; row += 1) {
+    let diagonal = previous[0];
+    previous[0] = row;
+    for (let column = 1; column <= second.length; column += 1) {
+      const above = previous[column];
+      previous[column] = Math.min(
+        previous[column] + 1,
+        previous[column - 1] + 1,
+        diagonal + (first[row - 1] === second[column - 1] ? 0 : 1),
+      );
+      diagonal = above;
+    }
   }
+  return previous[second.length];
+}
 
-  const aliases = settings.platforms.flatMap((platform) => {
-    const words = [...new Set(platformNameVariants(platform.name)
-      .flatMap((name) => normalizeWords(name).split(' '))
-      .filter((word) => word.length > 2 && !GENERIC_PLATFORM_WORDS.has(word)))];
-    return words.flatMap((word) => {
-      const span = findPhrase(text, word);
-      return span ? [{ ...span, platformId: platform.id, name: platform.name, score: word.length }] : [];
+interface NamedPlatformMatch extends TextSpan {
+  platformId: string;
+  name: string;
+  score: number;
+}
+
+interface NamedPlatformCandidates {
+  exactNames: NamedPlatformMatch[];
+  aliases: NamedPlatformMatch[];
+  fuzzy: NamedPlatformMatch[];
+}
+
+function findPhrases(text: string, phrase: string): TextSpan[] {
+  const pattern = phrasePattern(phrase);
+  if (!pattern) return [];
+  const expression = new RegExp(`(^|[^a-z0-9])(${pattern})(?=$|[^a-z0-9])`, 'gi');
+  return [...text.matchAll(expression)].flatMap((match) => {
+    if (match.index === undefined) return [];
+    const start = match.index + match[1].length;
+    return [{ start, end: start + match[2].length }];
+  });
+}
+
+function hasPlatformSelectionContext(text: string, span: TextSpan) {
+  const before = text.slice(Math.max(0, span.start - 56), span.start);
+  const after = text.slice(span.end, Math.min(text.length, span.end + 56));
+  if (/(?:\b(?:en|de|del|por|para|con|desde|hasta|via|empresa|compania|plataforma|canal|modalidad|registro|registrar|registra|seleccionar|selecciona|usar|uso|trabajo|trabaje)\b)\s*$/.test(before)) return true;
+  if (/^\s*(?:empresa|compania|plataforma|canal|modalidad)\b/.test(after)) return true;
+  const movementCue = /\b(?:ingreso|ingresos|servicio|servicios|viaje|viajes|carrera|carreras|hice|cobre|cobro|recibi|recibo|recaude|facture|me\s+pagaron|me\s+entro|maneje|conduje|registrar|registra)\b/.test(text);
+  const startsWithEntryData = /^\s*(?:\d|monto|propina|tip|km|kilometro|distancia)\b/.test(after);
+  return span.start === 0 && (movementCue || startsWithEntryData || span.end === text.trim().length);
+}
+
+function findNamedPlatformCandidates(text: string, platforms: QuickVoicePlatformChoice[], allowContextlessFuzzy = false): NamedPlatformCandidates {
+  const exactNames = platforms.flatMap((platform) => platformNameVariants(platform.name).flatMap((name) => findPhrases(text, name)
+    .map((span) => ({ ...span, platformId: platform.platformId, name: platform.name, score: normalizeWords(name).length }))));
+  const aliases = platforms.flatMap((platform) => platformNameWords(platform.name).flatMap((word) => wordForms(word).flatMap((form) => findPhrases(text, form)
+    .map((span) => ({ ...span, platformId: platform.platformId, name: platform.name, score: word.length })))));
+
+  const spokenTokens = [...text.matchAll(/[a-z]+/g)].flatMap((match) => match.index === undefined
+    ? []
+    : [{ text: match[0], start: match.index, end: match.index + match[0].length }]);
+  const fuzzy = platforms.flatMap((platform) => platformNameWords(platform.name).flatMap((nameWord) => {
+    const normalizedName = phoneticSpanishToken(nameWord);
+    return spokenTokens.flatMap((token) => {
+      if (token.text === nameWord || Math.min(token.text.length, nameWord.length) < 3) return [];
+      const normalizedToken = phoneticSpanishToken(token.text);
+      const distance = editDistance(normalizedToken, normalizedName);
+      const shortestLength = Math.min(normalizedToken.length, normalizedName.length);
+      const maxDistance = shortestLength <= 7 ? 1 : 2;
+      if (distance > maxDistance || (!allowContextlessFuzzy && !hasPlatformSelectionContext(text, token))) return [];
+      return [{
+        ...token,
+        platformId: platform.platformId,
+        name: platform.name,
+        score: 100 + shortestLength * 2 + (distance === 0 ? 3 : 0) - distance,
+      }];
     });
-  }).sort((a, b) => a.start - b.start || b.score - a.score || b.end - a.end);
-  if (!aliases.length) return undefined;
+  }));
+  return { exactNames, aliases, fuzzy };
+}
 
-  const bestAlias = aliases[0];
-  const bestMatches = aliases.filter((alias) => alias.start === bestAlias.start
-    && alias.end === bestAlias.end
-    && alias.score === bestAlias.score);
+function resolveNamedPlatformMatches(matches: NamedPlatformMatch[], platforms: QuickVoicePlatformChoice[]): PlatformMatch | undefined {
+  if (!matches.length) return undefined;
+  const earliestStart = Math.min(...matches.map((match) => match.start));
+  const earliestMatches = matches.filter((match) => match.start === earliestStart);
+  const bestScore = Math.max(...earliestMatches.map((match) => match.score));
+  const bestMatches = earliestMatches.filter((match) => match.score === bestScore);
   const bestIds = [...new Set(bestMatches.map((match) => match.platformId))];
-  if (bestIds.length === 1) return { ...bestAlias, platformId: bestIds[0] };
+  const bestMatch = [...bestMatches].sort((a, b) => b.end - a.end)[0];
+  if (bestIds.length === 1) return { ...bestMatch, platformId: bestIds[0] };
   return {
-    ...bestAlias,
+    ...bestMatch,
     platformId: undefined,
     options: bestIds.flatMap((id) => {
-      const platform = settings.platforms.find((item) => item.id === id);
-      return platform ? [{ platformId: platform.id, name: platform.name }] : [];
+      const platform = platforms.find((item) => item.platformId === id);
+      return platform ? [{ platformId: platform.platformId, name: platform.name }] : [];
     }),
   };
+}
+
+function platformMentionRanges(text: string, platforms: QuickVoicePlatformChoice[]) {
+  const candidates = findNamedPlatformCandidates(text, platforms);
+  const ranges = [...candidates.exactNames, ...candidates.aliases, ...candidates.fuzzy];
+  const unique = new Map<string, TextSpan>();
+  ranges.forEach((range) => unique.set(`${range.start}:${range.end}`, { start: range.start, end: range.end }));
+  return [...unique.values()];
+}
+
+function findPlatformMatch(text: string, settings: UserSettings): PlatformMatch | undefined {
+  const platforms = settings.platforms.map((platform) => ({ platformId: platform.id, name: platform.name }));
+  const candidates = findNamedPlatformCandidates(text, platforms);
+  return resolveNamedPlatformMatches(candidates.exactNames.length ? candidates.exactNames : candidates.aliases.length ? candidates.aliases : candidates.fuzzy, platforms);
 }
 
 function wordForms(word: string) {
@@ -194,29 +280,12 @@ export function matchQuickVoicePlatformChoice(
   const normalized = normalizeText(transcript.trim());
   if (!normalized) return undefined;
 
-  const matches: Array<QuickVoicePlatformSelection & { score: number }> = [];
-  choices.forEach((choice) => {
-    platformNameVariants(choice.name).forEach((name) => {
-      const span = findPhrase(normalized, name);
-      if (span) matches.push({ ...span, platformId: choice.platformId, remainingText: '', score: normalizeWords(name).length + 100 });
-    });
-  });
-
-  const choiceWords = choices.map((choice) => new Set(platformNameVariants(choice.name)
-    .flatMap((name) => normalizeWords(name).split(' '))));
-  choices.forEach((choice, choiceIndex) => {
-    const uniqueWords = [...choiceWords[choiceIndex]].filter((word) => word.length > 2
-      && !choiceWords.some((words, otherIndex) => otherIndex !== choiceIndex && words.has(word)));
-    uniqueWords.flatMap(wordForms).forEach((word) => {
-      const span = findPhrase(normalized, word);
-      if (span) matches.push({ ...span, platformId: choice.platformId, remainingText: '', score: word.length });
-    });
-  });
-
+  const candidates = findNamedPlatformCandidates(normalized, choices, true);
+  const matches = candidates.exactNames.length ? candidates.exactNames : candidates.aliases.length ? candidates.aliases : candidates.fuzzy;
   const platformIds = [...new Set(matches.map((match) => match.platformId))];
   if (platformIds.length !== 1) return undefined;
   const bestMatch = matches.filter((match) => match.platformId === platformIds[0])
-    .sort((a, b) => b.score - a.score || (b.end - b.start) - (a.end - a.start))[0];
+    .sort((a, b) => b.score - a.score || a.start - b.start || (b.end - b.start) - (a.end - a.start))[0];
   return {
     platformId: bestMatch.platformId,
     start: bestMatch.start,
@@ -415,14 +484,15 @@ function readNumberCandidate(tokens: Token[], index: number, text: string, count
   };
 }
 
-function collectNumberCandidates(text: string, excluded?: TextSpan, country: UserSettings['country'] = 'CO') {
+function collectNumberCandidates(text: string, excluded: TextSpan[] = [], country: UserSettings['country'] = 'CO') {
   const tokens = tokenize(text);
+  const overlapsExcluded = (span: TextSpan) => excluded.some((range) => rangesOverlap(span, range));
   const candidates: NumberCandidate[] = [];
   for (let index = 0; index < tokens.length; index += 1) {
-    if (excluded && tokens[index].start < excluded.end && tokens[index].end > excluded.start) continue;
+    if (overlapsExcluded(tokens[index])) continue;
     const candidate = readNumberCandidate(tokens, index, text, country);
     if (!candidate || candidate.start < 0 || candidate.end > text.length) continue;
-    if (excluded && candidate.start < excluded.end && candidate.end > excluded.start) continue;
+    if (overlapsExcluded(candidate)) continue;
     candidates.push(candidate);
   }
   return candidates.filter((candidate, index) => !candidates.some((other, otherIndex) => otherIndex < index
@@ -432,10 +502,10 @@ function collectNumberCandidates(text: string, excluded?: TextSpan, country: Use
 
 }
 
-function findTaggedNumber(candidates: NumberCandidate[], text: string, tag: RegExp) {
+function findTaggedNumber(candidates: NumberCandidate[], text: string, tag: RegExp, excludedParts: NumberPart[] = []) {
   const atoms = new Map<string, NumberPart>();
   candidates.forEach((candidate) => candidate.operands.forEach((part) => atoms.set(`${part.start}:${part.end}`, part)));
-  const atomList = [...atoms.values()];
+  const atomList = [...atoms.values()].filter((part) => !excludedParts.some((excluded) => excluded.start === part.start && excluded.end === part.end));
   const tags = [...text.matchAll(new RegExp(tag.source, tag.flags.replace('g', '') + 'g'))];
   let best: { part: NumberPart; distance: number } | undefined;
   tags.forEach((match) => {
@@ -443,13 +513,20 @@ function findTaggedNumber(candidates: NumberCandidate[], text: string, tag: RegE
     const tagStart = match.index;
     const tagEnd = tagStart + match[0].length;
     atomList.forEach((part) => {
-      const distance = part.end <= tagStart
+      const beforeTag = part.end <= tagStart;
+      const distance = beforeTag
         ? tagStart - part.end
         : part.start >= tagEnd
           ? part.start - tagEnd
           : 0;
       if (distance > 24) return;
-      if (!best || distance < best.distance || (distance === best.distance && part.start > best.part.start)) best = { part, distance };
+      const bridge = beforeTag ? text.slice(part.end, tagStart) : text.slice(tagEnd, part.start);
+      const crossesAnotherField = /\b(?:y|o|mas|menos|monto|montos|importe|valor|propina|tip|km|kms|kilometro|kilometros|distancia)\b/.test(bridge);
+      const isNaturalConnector = /^\s*(?:(?:de|del|por|para|a|en)\s*)?$/.test(bridge);
+      const adjustedDistance = distance + (crossesAnotherField ? 24 : 0) - (isNaturalConnector ? 1 : 0);
+      if (!best || adjustedDistance < best.distance || (adjustedDistance === best.distance && beforeTag && part.start < best.part.start)) {
+        best = { part, distance: adjustedDistance };
+      }
     });
   });
   return best?.part;
@@ -501,19 +578,104 @@ function removeRanges(text: string, ranges: TextSpan[]) {
   return `${result}${text.slice(cursor)}`;
 }
 
-function buildNote(text: string, candidates: NumberCandidate[], platformSpan?: TextSpan, paymentSpan?: TextSpan) {
+interface VoiceNoteInstruction {
+  clear: boolean;
+  explicit: boolean;
+  body?: TextSpan;
+}
+
+const CLEAR_NOTE_PATTERN = /\b(?:sin\s+(?:(?:dejar|poner|agregar|anotar|registrar)\s+)?(?:(?:ninguna?|una?)\s+)?nota|no\s+(?:(?:quiero|deseo|necesito)\s+(?:(?:dejar|poner|agregar|anotar|registrar)\s+)?|(?:dejes|pongas|agregues|anotes|registres)\s+)(?:(?:ninguna?|una?)\s+)?nota)\b/;
+
+function findVoiceNoteInstruction(text: string): VoiceNoteInstruction {
+  if (CLEAR_NOTE_PATTERN.test(text)) return { clear: true, explicit: true };
+  const marker = /\b(?:nota|comentario|observacion|detalle)\b/.exec(text);
+  if (!marker || marker.index === undefined) return { clear: false, explicit: false };
+  const markerEnd = marker.index + marker[0].length;
+  const optionalIntro = /^\s*(?:(?:[:,;-]\s*)|(?:(?:es|de|que\s+diga|que\s+dice|diciendo)\b\s*))?/.exec(text.slice(markerEnd));
+  const start = markerEnd + (optionalIntro?.[0].length || 0);
+  const fieldPattern = /\b(?:monto|montos|importe|importes|valor|valores|propina|propinas|propinita|propinitas|tip|tips|gratificacion|gratificaciones|yapa|yapas|km|kms|kilometro|kilometros|kilometraje|kilometrajes|distancia)\b/g;
+  const tokens = tokenize(text);
+  const numericParts = tokens.flatMap((_, index) => {
+    const part = readOperand(tokens, index);
+    return part ? [{ start: part.start, end: part.end }] : [];
+  });
+  const fieldBoundaries = [...text.matchAll(fieldPattern)].flatMap((match) => {
+    if (match.index === undefined || match.index < start) return [];
+    const tagStart = match.index;
+    const tagEnd = tagStart + match[0].length;
+    const boundaries: Array<{ position: number; distance: number }> = [];
+    numericParts.forEach((part) => {
+      if (part.start >= tagEnd && part.start - tagEnd <= 24) {
+        const bridge = text.slice(tagEnd, part.start);
+        if (/^[\s,:;-]*(?:(?:de|del|por|para|es|son)\s+)?$/.test(bridge)) {
+          boundaries.push({ position: tagStart, distance: part.start - tagEnd });
+        }
+      } else if (part.end <= tagStart && tagStart - part.end <= 24) {
+        const bridge = text.slice(part.end, tagStart);
+        if (/^[\s,;:-]*(?:de|del|por|para)\s*$/.test(bridge)) {
+          boundaries.push({ position: part.start, distance: tagStart - part.end });
+        }
+      }
+    });
+    const closest = boundaries.sort((first, second) => first.distance - second.distance)[0];
+    return closest ? [closest.position] : [];
+  });
+  const end = fieldBoundaries.length ? Math.min(...fieldBoundaries) : text.length;
+  return { clear: false, explicit: true, body: { start, end } };
+}
+
+function withLeadingConnector(text: string, span: TextSpan): TextSpan {
+  const prefixStart = Math.max(0, span.start - 16);
+  const prefix = text.slice(prefixStart, span.start);
+  const connector = /\b(?:en|de|del|por|para|con|a|al)\s+$/.exec(prefix);
+  return connector
+    ? { start: prefixStart + connector.index, end: span.end }
+    : span;
+}
+
+function localNoteRanges(text: string, body: TextSpan, spans: TextSpan[]) {
+  return spans.flatMap((span) => {
+    const expanded = withLeadingConnector(text, span);
+    const start = Math.max(body.start, expanded.start);
+    const end = Math.min(body.end, expanded.end);
+    return end > start ? [{ start: start - body.start, end: end - body.start }] : [];
+  });
+}
+
+function buildNote(
+  text: string,
+  candidates: NumberCandidate[],
+  noteInstruction: VoiceNoteInstruction,
+  platformSpans: TextSpan[],
+  paymentSpan?: TextSpan,
+) {
+  if (noteInstruction.clear) return undefined;
+
   const numberRanges = new Map<string, TextSpan>();
   candidates.forEach((candidate) => {
     candidate.operands.forEach((part) => numberRanges.set(`${part.start}:${part.end}`, part));
     if (candidate.operators.length) numberRanges.set(`${candidate.start}:${candidate.end}`, candidate);
   });
-  let note = removeRanges(text, [
+  const removalRanges = [
     ...numberRanges.values(),
-    ...(platformSpan ? [platformSpan] : []),
+    ...platformSpans,
     ...(paymentSpan ? [paymentSpan] : []),
-  ]);
+  ];
+
+  if (noteInstruction.body) {
+    const body = noteInstruction.body;
+    let note = removeRanges(text.slice(body.start, body.end), localNoteRanges(text, body, [...platformSpans, ...(paymentSpan ? [paymentSpan] : [])]));
+    note = note
+      .replace(/\b(?:por\s+favor|registra(?:r|do|da)?|registre|anota(?:r)?|agrega(?:r)?|apunta(?:r)?|selecciona(?:r)?|elige|elijo|usa(?:r)?|cambia(?:r)?|guarda(?:r)?|hice|hizo|hicieron|ingrese|ingresa|ingresaron|gaste|gastado|gastada|gastar|gastaron|gastamos|pague|pagar|pagaste|pagaron|cobre|cobro|cobrado|recibi|recibo|recibieron|recaude|facture|servicio(?:s)?|entrega|entregas)\b/g, ' ')
+      .replace(/[^a-z0-9\s'-]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    return note || undefined;
+  }
+
+  let note = removeRanges(text, removalRanges);
   note = note
-    .replace(/\b(?:por favor|registra|registrar|registre|anota|anotar|agrega|agregar|apunta|apuntar|empresa|compania|plataforma|canal|selecciona|seleccionar|elige|elijo|usa|usar|quiero|cambia|cambiar|cambio|guarda|guardar|guarde|monto|ingreso|ingresos|ingrese|ingresa|gasto|gastos|gaste|gastado|gastada|gastar|gastaron|gastamos|me\s+gaste|se\s+me\s+(?:fueron|fue)|pague|pagar|pagaste|pagaron|pagan|pago|cobraron|eche|echar|cobre|cobro|cobrado|recibi|recibo|recibieron|gane|ganancia|ganancias|genere|produje|hice|recaude|facture|vendi|venta|me\s+pagaron|pagaron|me\s+entro|entro|me\s+entra|entraron|me\s+cayo|costo|compre|comprar|compra|servicio|servicios|en|de|del|la|el|los|las|un|una|unos|unas|al|para|con|mas|menos|por|entre|dividido|multiplicado|veces|efectivo|transferencia|transfer|cash|pago|movil|encomiendas?|envios?|delivery|propinas?|propinitas?|tips?|gratificaciones?|yapas?|km|kms|kilometro|kilometros|kilometrajes?|calcula|calcular|pesos?|bolivares?|soles?|dolares?|usd|cop|pen|ves|bs|lucas?|palos?|palitos?|barras?|zelle|binance|zinli|nequi|daviplata|transfiya|breb|yape|plin|tarjeta|pos|viaje|viajes|carrera|carreras|entrega|entregas|recorri|recorrer|recorrido|recorrio|maneje|manejar|conduje|conducir)\b/g, ' ')
+    .replace(/\b(?:por favor|registra|registrar|registre|anota|anotar|agrega|agregar|apunta|apuntar|empresa|compania|plataforma|canal|selecciona|seleccionar|elige|elijo|usa|usar|quiero|cambia|cambiar|cambio|guarda|guardar|guarde|monto|ingreso|ingresos|ingrese|ingresa|gasto|gastos|gaste|gastado|gastada|gastar|gastaron|gastamos|me\s+gaste|se\s+me\s+(?:fueron|fue)|pague|pagar|pagaste|pagaron|pagan|pago|cobraron|eche|echar|cobre|cobro|cobrado|recibi|recibo|recibieron|gane|ganancia|ganancias|genere|produje|hice|hizo|hicieron|recaude|facture|vendi|venta|me\s+pagaron|pagaron|me\s+entro|entro|me\s+entra|entraron|me\s+cayo|costo|compre|comprar|compra|servicio|servicios|en|de|del|la|el|los|las|un|una|unos|unas|al|para|con|mas|menos|por|entre|dividido|multiplicado|veces|efectivo|transferencia|transfer|cash|pago|movil|encomiendas?|envios?|delivery|propinas?|propinitas?|tips?|gratificaciones?|yapas?|km|kms|kilometro|kilometros|kilometrajes?|calcula|calcular|pesos?|bolivares?|soles?|dolares?|usd|cop|pen|ves|bs|lucas?|palos?|palitos?|barras?|zelle|binance|zinli|nequi|daviplata|transfiya|breb|yape|plin|tarjeta|pos|viaje|viajes|carrera|carreras|entrega|entregas|recorri|recorrer|recorrido|recorrio|maneje|manejar|conduje|conducir)\b/g, ' ')
     .replace(/\b(?:gasolinas?|combustibles?|gas|naftas?|tanqueos?|tanquee|repostajes?|peajes?|tolls?|estacionamientos?|parqueaderos?|parkings?|comidas?|almuerzos?|desayunos?|cenas?|mercados?|alimentacion|mantenimientos?|aceites?|repuestos?|llantas?|talleres?|otro)\b/g, ' ')
     .replace(/[^a-z0-9\s'-]/g, ' ')
     .replace(/\s+/g, ' ')
@@ -532,21 +694,38 @@ export function parseQuickVoiceEntry(
   const normalized = normalizeText(transcript.trim());
   if (!normalized) return null;
 
+  const noteInstruction = findVoiceNoteInstruction(normalized);
   const platformMatch = findPlatformMatch(normalized, settings);
-  const numberCandidates = collectNumberCandidates(normalized, platformMatch, settings.country);
+  const platformDefinitions = settings.platforms.map((platform) => ({ platformId: platform.id, name: platform.name }));
+  const platformSpans = platformMentionRanges(normalized, platformDefinitions);
+  if (platformMatch && !platformSpans.some((span) => span.start === platformMatch.start && span.end === platformMatch.end)) {
+    platformSpans.push({ start: platformMatch.start, end: platformMatch.end });
+  }
+  const numberExclusions = [
+    ...platformSpans,
+    ...(platformMatch ? [platformMatch] : []),
+    ...(noteInstruction.body ? [noteInstruction.body] : []),
+  ];
+  const numberCandidates = collectNumberCandidates(normalized, numberExclusions, settings.country);
   const allParts = numberCandidates.flatMap((candidate) => candidate.operands);
   const uniqueAtoms = new Map<string, NumberPart>();
   allParts.forEach((part) => uniqueAtoms.set(`${part.start}:${part.end}`, part));
   const atoms = [...uniqueAtoms.values()];
   const tipPart = findTaggedNumber(numberCandidates, normalized, TIP_TAG);
-  const kmPart = findTaggedNumber(numberCandidates, normalized, KM_TAG);
+  const kmPart = findTaggedNumber(numberCandidates, normalized, KM_TAG, tipPart ? [tipPart] : []);
+  const amountPart = findTaggedNumber(numberCandidates, normalized, AMOUNT_TAG, [tipPart, kmPart].filter((part): part is NumberPart => Boolean(part)));
   const isTip = (part: NumberPart) => Boolean(tipPart && part.start === tipPart.start && part.end === tipPart.end);
   const isKm = (part: NumberPart) => Boolean(kmPart && part.start === kmPart.start && part.end === kmPart.end);
 
   let amount: number | undefined;
   let calculation: string | undefined;
   const expressions = numberCandidates.filter((candidate) => candidate.operators.length > 0).sort((a, b) => a.start - b.start);
+  const amountPartInExpression = amountPart && expressions.some((expression) => expression.operands.some((part) => part.start === amountPart.start && part.end === amountPart.end));
+  if (amountPart && !amountPartInExpression && !isTip(amountPart) && !isKm(amountPart) && amountPart.value > 0 && amountPart.value <= MAX_AMOUNT) {
+    amount = amountPart.value;
+  }
   for (const expression of expressions) {
+    if (amount !== undefined) break;
     const tipIndex = expression.operands.findIndex(isTip);
     const kmIndex = expression.operands.findIndex(isKm);
     const taggedIndex = tipIndex >= 0 ? tipIndex : kmIndex;
@@ -565,6 +744,11 @@ export function parseQuickVoiceEntry(
       calculation = expression.calculation;
       break;
     }
+  }
+
+  if (amount === undefined && amountPart && !isTip(amountPart) && !isKm(amountPart)
+    && amountPart.value > 0 && amountPart.value <= MAX_AMOUNT) {
+    amount = amountPart.value;
   }
 
   if (amount === undefined) {
@@ -601,8 +785,9 @@ export function parseQuickVoiceEntry(
     else category = 'Otro';
   }
 
-  const note = buildNote(normalized, numberCandidates, platformMatch, paymentMatch);
-  if (amount === undefined && !platformMatch && !category && !tip && !km && !encomienda && !paymentMatch && !note) return null;
+  const note = buildNote(normalized, numberCandidates, noteInstruction, platformSpans, paymentMatch);
+  const clearNote = noteInstruction.clear || (noteInstruction.explicit && !note);
+  if (amount === undefined && !platformMatch && !category && !tip && !km && !encomienda && !paymentMatch && !note && !clearNote) return null;
 
   return {
     amount,
@@ -611,6 +796,7 @@ export function parseQuickVoiceEntry(
     platformChoices: platformMatch?.options,
     category,
     note,
+    clearNote: clearNote || undefined,
     tip,
     km,
     encomienda,
