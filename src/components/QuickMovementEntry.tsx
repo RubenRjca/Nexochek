@@ -3,7 +3,7 @@ import { ArrowDownLeft, ArrowUpRight, Bike, Check, ChevronDown, CircleHelp, Cloc
 import { useNavigate } from 'react-router-dom';
 import { useMobileKeypad } from '../hooks/useMobileKeypad';
 import { formatMoney, localDateKey, sumMovements } from '../lib/format';
-import { areQuickVoicePlatformVariants, matchQuickVoicePlatformChoice, parseQuickVoiceEntry, parseQuickVoiceIntent, type QuickVoicePlatformChoice, type QuickVoiceSummaryIntent } from '../lib/quickEntryVoice';
+import { areQuickVoicePlatformVariants, chooseQuickVoiceTranscript, matchQuickVoicePlatformChoice, parseQuickVoiceEntry, parseQuickVoiceIntent, type QuickVoicePlatformChoice, type QuickVoiceSummaryIntent, type QuickVoiceTranscriptCandidate } from '../lib/quickEntryVoice';
 import { paymentMethodLabel, paymentOptions } from '../lib/paymentMethods';
 import type { Movement, PaymentMethod, UserSettings } from '../types';
 import type { FinanceSyncStatus } from '../context/FinanceContext';
@@ -13,8 +13,8 @@ import { NumericKeypad } from './NumericKeypad';
 const expenseCategories = ['Combustible', 'Peaje', 'Alimentación', 'Mantenimiento', 'Otro'];
 const SUGGESTION_WINDOW_MS = 90 * 24 * 60 * 60 * 1000;
 
-interface SpeechRecognitionAlternativeLike { transcript: string }
-interface SpeechRecognitionResultLike extends ArrayLike<SpeechRecognitionAlternativeLike> {}
+interface SpeechRecognitionAlternativeLike { transcript: string; confidence?: number }
+interface SpeechRecognitionResultLike extends ArrayLike<SpeechRecognitionAlternativeLike> { isFinal?: boolean }
 interface SpeechRecognitionEventLike { results: ArrayLike<SpeechRecognitionResultLike> }
 interface SpeechRecognitionErrorEventLike { error?: string }
 interface SpeechRecognitionLike {
@@ -278,7 +278,11 @@ export function QuickMovementEntry({
       recognition.onresult = null;
       recognition.onerror = null;
       recognition.onend = null;
-      recognition.stop();
+      try {
+        recognition.stop();
+      } catch {
+        // The browser may already have stopped the recognition session.
+      }
     }
   }, []);
 
@@ -394,7 +398,7 @@ export function QuickMovementEntry({
     const nextTipVisible = parsed.tip !== undefined ? true : tipVisible;
     const nextKm = parsed.km !== undefined ? String(parsed.km).replace('.', ',') : km;
     const nextNote = parsed.clearNote ? '' : parsed.note !== undefined ? parsed.note : note;
-    const nextCategory = parsed.type === 'expense' ? parsed.category || expenseCategories[0] : category;
+    const nextCategory = parsed.type === 'expense' ? parsed.category || (type === 'expense' ? category : 'Otro') : category;
     const nextEncomienda = parsed.encomienda ? true : encomienda;
     const nextPaymentMethod = parsed.paymentMethod || paymentMethod;
     const nextPlatformId = parsed.platformId || pendingSelection?.platformId || activePlatformId;
@@ -449,7 +453,11 @@ export function QuickMovementEntry({
 
   const startVoiceEntry = () => {
     if (recognitionRef.current) {
-      recognitionRef.current.stop();
+      try {
+        recognitionRef.current.stop();
+      } catch {
+        // Keep the current listeners attached; some browsers report that a stop is already pending.
+      }
       return;
     }
     const Recognition = speechRecognitionConstructor();
@@ -466,14 +474,40 @@ export function QuickMovementEntry({
     const capture: VoiceCaptureState = { transcript: '', handled: false, failed: false };
     recognition.lang = `es-${settings.country}`;
     recognition.interimResults = true;
-    recognition.maxAlternatives = 1;
+    recognition.maxAlternatives = 3;
     recognition.onresult = (event) => {
+      if (recognitionRef.current !== recognition || capture.handled) return;
       const results = Array.from(event.results);
-      capture.transcript = results.map((result) => result[0]?.transcript || '').join(' ').trim();
+      const alternativesByResult = results.map((result) => Array.from({ length: result.length }, (_, index) => result[index])
+        .filter((alternative) => Boolean(alternative?.transcript.trim())));
+      const selectedAlternatives = alternativesByResult.map((alternatives) => alternatives[0] || { transcript: '' });
+      const candidateFor = (alternatives: SpeechRecognitionAlternativeLike[]): QuickVoiceTranscriptCandidate => {
+        const confidences = alternatives.flatMap((alternative) => Number.isFinite(alternative.confidence) ? [alternative.confidence as number] : []);
+        return {
+          transcript: alternatives.map((alternative) => alternative.transcript).filter(Boolean).join(' ').replace(/\s+/g, ' ').trim(),
+          confidence: confidences.length ? confidences.reduce((total, value) => total + value, 0) / confidences.length : undefined,
+          isFinal: results.length > 0 && results.every((result) => result.isFinal === true),
+        };
+      };
+      const candidates: QuickVoiceTranscriptCandidate[] = [];
+      if (selectedAlternatives.length) candidates.push(candidateFor(selectedAlternatives));
+      alternativesByResult.forEach((alternatives, resultIndex) => {
+        alternatives.slice(1, 3).forEach((alternative) => {
+          const variant = [...selectedAlternatives];
+          variant[resultIndex] = alternative;
+          candidates.push(candidateFor(variant));
+        });
+      });
+      if (capture.transcript) candidates.push({ transcript: capture.transcript });
+      const transcript = chooseQuickVoiceTranscript(candidates, settings, activePlatformId, type);
+      if (transcript) {
+        capture.transcript = transcript;
+        capture.failed = false;
+      }
     };
     recognition.onerror = (event) => {
       const message = speechErrorMessage(event.error || '');
-      if (!message) return;
+      if (!message || capture.transcript) return;
       capture.failed = true;
       setError(message);
       setFeedback('');

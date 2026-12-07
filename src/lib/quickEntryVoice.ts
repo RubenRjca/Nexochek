@@ -87,6 +87,7 @@ const NUMBER_WORDS: Record<string, number> = {
 const GENERIC_PLATFORM_WORDS = new Set(['moto', 'motos', 'rides', 'ride', 'delivery', 'eats', 'food', 'linea', 'local', 'urbano', 'urbanos']);
 const EXPENSE_TERMS = /\b(?:gasto|gastos|gaste|gastado|gastada|he\s+gastado|me\s+gaste|se\s+me\s+(?:fueron|fue)|gastar|gastaron|gastamos|pague|pagar|pagaste|cobraron|eche|echar|compre|comprar|compra|costo|me\s+costo|me\s+salio|salio|meti|inverti|tanquee|repostar|repostaje|tanqueos?|gas|gasolinas?|combustibles?|naftas?|peajes?|tolls?|mantenimientos?|aceites?|repuestos?|llantas?|comidas?|almuerzos?|desayunos?|cenas?|mercados?|alimentacion|estacionamientos?|parqueaderos?|parkings?|talleres?)\b/;
 const INCOME_TERMS = /\b(?:ingreso|ingresos|ingrese|ingresa|ingresaron|cobre|cobro|cobrado|recibi|recibo|recibieron|me\s+pagaron|pagaron|me\s+entro|entro|me\s+entra|entraron|me\s+cayo|gane|ganancia|ganancias|genere|produje|hice|recorri|recorrido|recorrio|maneje|conduje|recaude|facture|vend[iy]|venta|servicio|servicios|viaje|viajes|carrera|carreras|encomiendas?|envios?|entregas?|delivery)\b/;
+const VOICE_MOVEMENT_ACTION_PATTERN = /\b(?:gasto|gaste|gastado|gastada|gastar|pague|pagar|cobre|cobro|cobrado|recibi|recibo|ingreso|ingrese|ingresa|ingresaron|me\s+pagaron|pagaron|me\s+entro|entro|me\s+entra|entraron|gane|genere|produje|hice|hizo|recaude|facture|vendi|compre|comprar|eche|echar|tanquee|inverti|maneje|conduje)\b/;
 const AMOUNT_TAG = /\b(?:monto|montos|importe|importes|valor|valores)\b/g;
 const TIP_TAG = /\b(?:propinas?|propinitas?|tips?|gratificaciones?|yapas?)\b/g;
 const KM_TAG = /\b(?:km|kms|kilometro|kilometros|kilometraje|kilometrajes|distancia)\b/g;
@@ -605,7 +606,7 @@ function rangesOverlap(first: TextSpan, second: TextSpan) {
   return first.start < second.end && first.end > second.start;
 }
 
-function findPaymentMethod(text: string, settings: UserSettings, platformSpan?: TextSpan) {
+function findPaymentMethod(text: string, settings: UserSettings, platformSpan?: TextSpan, excludedSpans: TextSpan[] = []) {
   const aliases: Partial<Record<PaymentMethod, string[]>> = {
     cash: ['efectivo', 'cash', 'en efectivo', 'al contado'],
     transfer: ['transferencia', 'transfer', 'transferencia bancaria', 'por transferencia'],
@@ -626,7 +627,7 @@ function findPaymentMethod(text: string, settings: UserSettings, platformSpan?: 
     const methodAliases = [...new Set([method.label, method.id.replace(/_/g, ' '), ...(aliases[method.id] || [])])];
     return methodAliases.flatMap((alias) => {
       const span = findPhrase(text, alias);
-      if (!span || (platformSpan && rangesOverlap(span, platformSpan))) return [];
+      if (!span || (platformSpan && rangesOverlap(span, platformSpan)) || excludedSpans.some((excluded) => rangesOverlap(span, excluded))) return [];
       return [{ ...span, id: method.id, score: normalizeWords(alias).length }];
     });
   });
@@ -650,26 +651,79 @@ function removeRanges(text: string, ranges: TextSpan[]) {
 interface VoiceNoteInstruction {
   clear: boolean;
   explicit: boolean;
+  commandContext?: boolean;
+  clearRange?: TextSpan;
   body?: TextSpan;
 }
 
-const NOTE_NOUN_PATTERN = '(?:notas?|comentarios?|observaciones?|detalles?)';
-const CLEAR_NOTE_PATTERN = new RegExp(
-  String.raw`\b(?:sin\s+(?:(?:dejar|poner|agregar|anotar|registrar)\s+)?(?:(?:ningun[oa]?|un(?:o|a)?)\s+)?${NOTE_NOUN_PATTERN}|no\s+(?:(?:quiero|deseo|necesito)\s+(?:(?:dejar|poner|agregar|anotar|registrar)\s+)?|(?:dejes|pongas|agregues|anotes|registres)\s+)(?:(?:ningun[oa]?|un(?:o|a)?)\s+)?(?:${NOTE_NOUN_PATTERN}|nada))\b`,
-);
+const NOTE_NOUN_PATTERN = '(?:notas?|comentarios?|observaciones?|detalles?|descripci(?:on|ones)|anotaciones?|mensajes?)';
+const NOTE_DETERMINER_PATTERN = String.raw`(?:(?:ningun[oa]?|un(?:o|a)?|la|el|las|los|tod[oa]s?|mi|tu|su|algun[oa]s?)\s+)*`;
+const NOTE_OBJECT_PATTERN = String.raw`(?:ni\s+)?${NOTE_DETERMINER_PATTERN}(?:sol[oa]s?\s+)?${NOTE_NOUN_PATTERN}(?:\s+(?:alguna|ninguna|completa|completo|entera|entero|por\s+completo))?`;
+const NOTE_WRITE_VERB_PATTERN = String.raw`(?:dej\w*|pon\w*|coloc\w*|agreg\w*|anot\w*|registr\w*|escrib\w*|inclu\w*|anad\w*|apunt\w*|asent\w*|tom\w*)`;
+const NOTE_CLEAR_VERB_PATTERN = String.raw`(?:borr\w*|elimin\w*|quit\w*|limpi\w*|vaci\w*|remov\w*|suprim\w*|descart\w*|retir\w*|sac\w*)`;
+const NOTE_ANYTHING_PATTERN = String.raw`(?:nada(?:\s+(?:de\s+)?(?:la\s+)?${NOTE_NOUN_PATTERN})?|ningun[oa]?\s+(?:tipo\s+de\s+)?${NOTE_NOUN_PATTERN})`;
+const NOTE_NAMED_DISCARD_PATTERN = String.raw`(?:nada\s+(?:de\s+)?(?:la\s+)?${NOTE_NOUN_PATTERN}|ningun[oa]?\s+(?:tipo\s+de\s+)?${NOTE_NOUN_PATTERN})`;
+const NOTE_TARGET_PATTERN = String.raw`(?:${NOTE_OBJECT_PATTERN}|(?:el\s+)?(?:contenido|texto|mensaje|informacion)(?:\s+(?:completo|completa|entero|entera|por\s+completo))?|(?:el\s+)?(?:contenido|texto|mensaje|informacion)\s+(?:de|en)\s+(?:la\s+)?${NOTE_OBJECT_PATTERN}|lo\s+que\s+(?:(?:se\s+)?(?:escribi|escribio|anote|anoto|registre|registro|deje|dejo)|(?:esta\s+)?(?:escrito|anotado|registrado|dejado))\s+(?:en\s+(?:la\s+)?)?${NOTE_OBJECT_PATTERN}|lo\s+que\s+(?:hay|dice|diga|se\s+lee)\s+(?:en\s+(?:la\s+)?)?${NOTE_OBJECT_PATTERN})`;
+const CLEAR_NOTE_PATTERNS = [
+  new RegExp(String.raw`\b(?:sin\s+(?:(?:(?:${NOTE_WRITE_VERB_PATTERN})\s+)?(?:${NOTE_TARGET_PATTERN}|${NOTE_NAMED_DISCARD_PATTERN})|(?:${NOTE_WRITE_VERB_PATTERN})\s+nada))\b`),
+  new RegExp(String.raw`\b${NOTE_NAMED_DISCARD_PATTERN}\b`),
+  new RegExp(String.raw`\bno\s+(?:(?:(?:quiero|deseo|necesito|prefiero|debo|puedo)\s+(?:que\s+)?(?:me\s+)?)|(?:que\s+)?(?:me|te|le|les|nos)\s+)?${NOTE_WRITE_VERB_PATTERN}\s+(?:${NOTE_TARGET_PATTERN}|${NOTE_ANYTHING_PATTERN})\b`),
+  new RegExp(String.raw`\bno\s+(?:quiero|deseo|necesito|prefiero|debo)\s+(?:${NOTE_TARGET_PATTERN}|${NOTE_NAMED_DISCARD_PATTERN})\b`),
+  new RegExp(String.raw`\bno\s+(?:hay|queda|existe|tengo|tiene)\s+${NOTE_TARGET_PATTERN}\b`),
+  new RegExp(String.raw`\b${NOTE_CLEAR_VERB_PATTERN}\s+(?:(?:por\s+favor|porfa|por\s+completo|me|lo|la|los|las|todo|toda|todos|todas|completamente)\s+)*(?:${NOTE_TARGET_PATTERN})\b`),
+  new RegExp(String.raw`\b${NOTE_TARGET_PATTERN}\s+(?:borrala|borrarlo|eliminala|eliminarlo|quitamela|quitamelo|limpiala|limpiarlo|vaciala|vaciarlos)\b`),
+];
+const VOICE_FIELD_CORRECTION_PATTERN = /\b(?:corr(?:eg|ig|ij)\w*|correcci\w*|ajust\w*|actualiz\w*|actualic\w*|modific\w*|modifiq\w*|edit\w*|cambi\w*|rectific\w*|rectifiq\w*|revis\w*|arregl\w*|enmend\w*|enmiend\w*|reemplaz\w*|reemplac\w*|sustituy\w*)\b/;
+const VOICE_CORRECTION_CONTEXT_PATTERN = /\b(?:corr(?:eg|ig|ij)\w*|correcci\w*|ajust\w*|actualiz\w*|actualic\w*|modific\w*|modifiq\w*|edit\w*|cambi\w*|rectific\w*|rectifiq\w*|revis\w*|arregl\w*|enmend\w*|enmiend\w*|reemplaz\w*|reemplac\w*|sustituy\w*|registr\w*|anot\w*|agreg\w*|apunt\w*|pon\w*|coloc\w*|escrib\w*|guard\w*)\b/;
+const NOTE_CONTENT_ACTION_PATTERN = String.raw`(?:dig\w*|dij\w*|decir|inclu\w*|escrib\w*|agreg\w*|anad\w*|anot\w*|pon\w*|dej\w*|mencion\w*|indic\w*|qued\w*|se\w*)`;
+const VOICE_CLEAR_NOTE_FOLLOWING_COMMAND_PATTERN = new RegExp(String.raw`^(?:${VOICE_FIELD_CORRECTION_PATTERN.source}|${VOICE_CORRECTION_CONTEXT_PATTERN.source}|${VOICE_MOVEMENT_ACTION_PATTERN.source}|${AMOUNT_TAG.source}|${TIP_TAG.source}|${KM_TAG.source}|\b(?:pago|pagos|forma|formas|metodo|metodos|medio|medios|empresa|compania|plataforma|canal|modalidad|selecciona|seleccionar|elige|usa|usar)\b)`);
+const NOTE_CORRECTION_INTRO_PATTERN = String.raw`(?:(?:para\s+(?:que\s+)?)?${NOTE_CONTENT_ACTION_PATTERN}(?:\s+que)?|que\s+${NOTE_CONTENT_ACTION_PATTERN}(?:\s+que)?|con\s+(?:(?:el|la|lo|los|las|un|una|unos|unas)\s+)?(?:texto|frase|palabras?|mensaje|contenido|siguiente)|lo\s+siguiente|(?:a|como|para|con|que\s+diga|que\s+dice|que\s+quede|es|de|diciendo))`;
+
+function extendVoiceNoteClearRange(text: string, range: TextSpan): TextSpan {
+  const suffix = text.slice(range.end);
+  const continuation = /^\s*que\s+(?:dig\w*|dij\w*|decir|conteng\w*|inclu\w*|mencion\w*|teng\w*|qued\w*|se\w*)\b/.exec(suffix);
+  if (!continuation) return range;
+
+  const contentStart = range.end + continuation[0].length;
+  const remaining = text.slice(contentStart);
+  for (const boundary of remaining.matchAll(/[,;]|\b(?:y|pero|ademas|tambien)\b/g)) {
+    if (boundary.index === undefined) continue;
+    const afterBoundary = remaining.slice(boundary.index + boundary[0].length).trimStart();
+    if (VOICE_CLEAR_NOTE_FOLLOWING_COMMAND_PATTERN.test(afterBoundary)) {
+      return { start: range.start, end: contentStart + boundary.index };
+    }
+  }
+  return { start: range.start, end: text.length };
+}
 
 function removeVoiceActionVerbs(text: string) {
-  return text.replace(/\b(?:realic(?:e|es|en|emos|iendo)|realiz(?:a|as|an|amos|ar|are|aria|aron|ado|ada|ando|o)|efectu(?:e|es|en|emos|amos|ar|aron|ado|ada|ando|o)|ejecut(?:e|es|en|emos|amos|ar|aron|ado|ada|ando|o)|haga|hagan|hacer|hice|hizo)\b/g, ' ');
+  return text.replace(/\b(?:corr(?:eg|ig|ij)\w*|correcci\w*|ajust\w*|actualiz\w*|actualic\w*|modific\w*|modifiq\w*|edit\w*|cambi\w*|rectific\w*|rectifiq\w*|revis\w*|arregl\w*|enmend\w*|enmiend\w*|reemplaz\w*|reemplac\w*|sustituy\w*|realic(?:e|es|en|emos|iendo)|realiz(?:a|as|an|amos|ar|are|aria|aron|ado|ada|ando|o)|efectu(?:e|es|en|emos|amos|ar|aron|ado|ada|ando|o)|ejecut(?:e|es|en|emos|ar|aron|ado|ada|ando|o)|haga|hagan|hacer|hice|hizo|registra\w*|anota\w*|agrega\w*|anad\w*|apunta\w*|selecciona\w*|elige|elijo|usa\w*|guarda\w*|pon\w*|coloc\w*|escrib\w*|borr\w*|elimin\w*|limpi\w*|quit\w*)\b/g, ' ');
+}
+
+function trimVoiceCommandConnectors(text: string) {
+  return text
+    .trim()
+    .replace(/^(?:(?:a|al|y|de|del|para|con|por|que|es|la|el|las|los|un|una|ahora|entonces|favor)(?:\s+|$))+/g, '')
+    .replace(/(?:\s+(?:a|al|y|de|del|para|con|por|que|es|la|el|las|los|un|una|ahora|entonces|favor))+$/g, '')
+    .trim();
 }
 
 function findVoiceNoteInstruction(text: string): VoiceNoteInstruction {
-  if (CLEAR_NOTE_PATTERN.test(text)) return { clear: true, explicit: true };
-  const marker = /\b(?:nota|comentario|observacion|detalle)\b/.exec(text);
+  const matchedClearRange = CLEAR_NOTE_PATTERNS.flatMap((pattern) => {
+    const match = pattern.exec(text);
+    return match && match.index !== undefined ? [{ start: match.index, end: match.index + match[0].length }] : [];
+  }).sort((first, second) => first.start - second.start || second.end - first.end)[0];
+  const clearRange = matchedClearRange ? extendVoiceNoteClearRange(text, matchedClearRange) : undefined;
+  if (clearRange) return { clear: true, explicit: true, clearRange };
+  const marker = /\b(?:nota|comentario|observacion|detalle|descripcion|anotacion)\b/.exec(text);
   if (!marker || marker.index === undefined) return { clear: false, explicit: false };
   const markerEnd = marker.index + marker[0].length;
-  const optionalIntro = /^\s*(?:(?:[:,;-]\s*)|(?:(?:es|de|que\s+diga|que\s+dice|diciendo)\b\s*))?/.exec(text.slice(markerEnd));
+  const commandContext = VOICE_CORRECTION_CONTEXT_PATTERN.test(text.slice(0, marker.index));
+  const optionalIntro = (commandContext
+    ? new RegExp(String.raw`^\s*(?:[:,;-]\s*)?(?:${NOTE_CORRECTION_INTRO_PATTERN}\b\s*)?`)
+    : /^\s*(?:[:,;-]\s*)?(?:(?:es|de|que\s+diga|que\s+dice|diciendo)\b\s*)?/).exec(text.slice(markerEnd));
   const start = markerEnd + (optionalIntro?.[0].length || 0);
-  const fieldPattern = /\b(?:monto|montos|importe|importes|valor|valores|propina|propinas|propinita|propinitas|tip|tips|gratificacion|gratificaciones|yapa|yapas|km|kms|kilometro|kilometros|kilometraje|kilometrajes|distancia)\b/g;
+  const fieldPattern = /\b(?:monto|montos|importe|importes|valor|valores|cantidad|cantidades|propina|propinas|propinita|propinitas|tip|tips|gratificacion|gratificaciones|yapa|yapas|km|kms|kilometro|kilometros|kilometraje|kilometrajes|distancia|descripcion|comentario|observacion)\b/g;
   const tokens = tokenize(text);
   const numericParts = tokens.flatMap((_, index) => {
     const part = readOperand(tokens, index);
@@ -683,12 +737,12 @@ function findVoiceNoteInstruction(text: string): VoiceNoteInstruction {
     numericParts.forEach((part) => {
       if (part.start >= tagEnd && part.start - tagEnd <= 24) {
         const bridge = text.slice(tagEnd, part.start);
-        if (/^[\s,:;-]*(?:(?:de|del|por|para|es|son)\s+)?$/.test(bridge)) {
+        if (/^[\s,:;-]*(?:(?:de|del|por|para|es|son|a)\s+)?$/.test(bridge)) {
           boundaries.push({ position: tagStart, distance: part.start - tagEnd });
         }
       } else if (part.end <= tagStart && tagStart - part.end <= 24) {
         const bridge = text.slice(part.end, tagStart);
-        if (/^[\s,;:-]*(?:de|del|por|para)\s*$/.test(bridge)) {
+        if (/^[\s,;:-]*(?:de|del|por|para|a)\s*$/.test(bridge)) {
           boundaries.push({ position: part.start, distance: tagStart - part.end });
         }
       }
@@ -697,7 +751,10 @@ function findVoiceNoteInstruction(text: string): VoiceNoteInstruction {
     return closest ? [closest.position] : [];
   });
   const end = fieldBoundaries.length ? Math.min(...fieldBoundaries) : text.length;
-  return { clear: false, explicit: true, body: { start, end } };
+  const bodyText = text.slice(start, end);
+  const bodyCommandContext = VOICE_CORRECTION_CONTEXT_PATTERN.test(bodyText)
+    || /\b(?:realic\w*|realiz\w*|efectu\w*|ejecut\w*|haga|hagan|hacer|hice|hizo)\b/.test(bodyText);
+  return { clear: false, explicit: true, commandContext: commandContext || bodyCommandContext, body: { start, end } };
 }
 
 function withLeadingConnector(text: string, span: TextSpan): TextSpan {
@@ -740,24 +797,28 @@ function buildNote(
 
   if (noteInstruction.body) {
     const body = noteInstruction.body;
-    let note = removeRanges(text.slice(body.start, body.end), localNoteRanges(text, body, [...platformSpans, ...(paymentSpan ? [paymentSpan] : [])]));
-    note = removeVoiceActionVerbs(note)
-      .replace(/\b(?:por\s+favor|registra(?:r|do|da)?|registre|anota(?:r)?|agrega(?:r)?|apunta(?:r)?|selecciona(?:r)?|elige|elijo|usa(?:r)?|cambia(?:r)?|guarda(?:r)?|hice|hizo|hicieron|ingrese|ingresa|ingresaron|gaste|gastado|gastada|gastar|gastaron|gastamos|pague|pagar|pagaste|pagaron|cobre|cobro|cobrado|recibi|recibo|recibieron|recaude|facture)\b/g, ' ')
+    const noteBody = removeRanges(text.slice(body.start, body.end), localNoteRanges(text, body, [...platformSpans, ...(paymentSpan ? [paymentSpan] : [])]));
+    const actionCleaned = removeVoiceActionVerbs(noteBody);
+    let note = actionCleaned
+      .replace(/\b(?:por\s+favor|porfa|oye|mira|bueno|entonces|ahora|registra(?:r|do|da)?|registre|anota(?:r)?|agrega(?:r)?|apunta(?:r)?|selecciona(?:r)?|elige|elijo|usa(?:r)?|cambia(?:r)?|guarda(?:r)?|hice|hizo|hicieron|ingrese|ingresa|ingresaron|gaste|gastado|gastada|gastar|gastaron|gastamos|pague|pagar|pagaste|pagaron|cobre|cobro|cobrado|recibi|recibo|recibieron|recaude|facture|monto|montos|cantidad|cantidades|importe|importes|valor|valores|categoria|categorias|tipo|tipos|movimiento|movimientos|campo|campos|forma|formas|metodo|metodos|medio|medios|plataforma|plataformas|empresa|empresas|compania|companias|canal|canales|modalidad|modalidades|propina|propinas|tip|tips|kilometro|kilometros|km|kms|descripcion|descripciones|nota|notas|observacion|observaciones|comentario|comentarios|detalle|detalles)\b/g, ' ')
       .replace(/[^a-z0-9\s'-]/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
+    if (actionCleaned !== noteBody || noteInstruction.commandContext) note = trimVoiceCommandConnectors(note);
     return note || undefined;
   }
 
-  let note = removeRanges(text, removalRanges);
-  note = removeVoiceActionVerbs(note)
-    .replace(/\b(?:por favor|registra|registrar|registre|anota|anotar|agrega|agregar|apunta|apuntar|empresa|compania|plataforma|canal|selecciona|seleccionar|elige|elijo|usa|usar|quiero|cambia|cambiar|cambio|guarda|guardar|guarde|monto|ingreso|ingresos|ingrese|ingresa|gasto|gastos|gaste|gastado|gastada|gastar|gastaron|gastamos|me\s+gaste|se\s+me\s+(?:fueron|fue)|pague|pagar|pagaste|pagaron|pagan|pago|cobraron|eche|echar|cobre|cobro|cobrado|recibi|recibo|recibieron|gane|ganancia|ganancias|genere|produje|hice|hizo|hicieron|recaude|facture|vendi|venta|me\s+pagaron|pagaron|me\s+entro|entro|me\s+entra|entraron|me\s+cayo|costo|compre|comprar|compra|servicio|servicios|en|de|del|la|el|los|las|un|una|unos|unas|al|para|con|mas|menos|por|entre|dividido|multiplicado|veces|efectivo|transferencia|transfer|cash|pago|movil|encomiendas?|envios?|delivery|propinas?|propinitas?|tips?|gratificaciones?|yapas?|km|kms|kilometro|kilometros|kilometrajes?|calcula|calcular|pesos?|bolivares?|soles?|dolares?|usd|cop|pen|ves|bs|lucas?|palos?|palitos?|barras?|zelle|binance|zinli|nequi|daviplata|transfiya|breb|yape|plin|tarjeta|pos|viaje|viajes|carrera|carreras|entrega|entregas|recorri|recorrer|recorrido|recorrio|maneje|manejar|conduje|conducir)\b/g, ' ')
+  const sourceNote = removeRanges(text, removalRanges);
+  const actionCleaned = removeVoiceActionVerbs(sourceNote);
+  let note = actionCleaned
+    .replace(/\b(?:por favor|porfa|oye|mira|bueno|entonces|ahora|registra|registrar|registre|anota|anotar|agrega|agregar|apunta|apuntar|empresa|empresas|compania|companias|plataforma|plataformas|canal|canales|modalidad|modalidades|categoria|categorias|tipo|tipos|movimiento|movimientos|campo|campos|forma|formas|metodo|metodos|medio|medios|selecciona|seleccionar|elige|elijo|usa|usar|quiero|cambia|cambiar|cambio|guarda|guardar|guarde|monto|montos|importe|importes|valor|valores|cantidad|cantidades|descripcion|descripciones|nota|notas|comentario|comentarios|observacion|observaciones|detalle|detalles|ingreso|ingresos|ingrese|ingresa|gasto|gastos|gaste|gastado|gastada|gastar|gastaron|gastamos|me\s+gaste|se\s+me\s+(?:fueron|fue)|pague|pagar|pagaste|pagaron|pagan|pago|cobraron|eche|echar|cobre|cobro|cobrado|recibi|recibo|recibieron|gane|ganancia|ganancias|genere|produje|hice|hizo|hicieron|recaude|facture|vendi|venta|me\s+pagaron|pagaron|me\s+entro|entro|me\s+entra|entraron|me\s+cayo|costo|compre|comprar|compra|servicio|servicios|en|de|del|la|el|los|las|un|una|unos|unas|al|para|con|mas|menos|por|entre|dividido|multiplicado|veces|efectivo|transferencia|transfer|cash|movil|encomiendas?|envios?|delivery|propinas?|propinitas?|tips?|gratificaciones?|yapas?|km|kms|kilometro|kilometros|kilometrajes?|calcula|calcular|pesos?|bolivares?|soles?|dolares?|usd|cop|pen|ves|bs|lucas?|palos?|palitos?|barras?|zelle|binance|zinli|nequi|daviplata|transfiya|breb|yape|plin|tarjeta|pos|viaje|viajes|carrera|carreras|entrega|entregas|recorri|recorrer|recorrido|recorrio|maneje|manejar|conduje|conducir)\b/g, ' ')
     .replace(/\b(?:gasolinas?|combustibles?|gas|naftas?|tanqueos?|tanquee|repostajes?|peajes?|tolls?|estacionamientos?|parqueaderos?|parkings?|comidas?|almuerzos?|desayunos?|cenas?|mercados?|alimentacion|mantenimientos?|aceites?|repuestos?|llantas?|talleres?|otro)\b/g, ' ')
     .replace(/[^a-z0-9\s'-]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
     .replace(/^(?:y\s*)+|(?:\s*y)+$/g, '')
     .trim();
+  if (actionCleaned !== sourceNote) note = trimVoiceCommandConnectors(note);
   return note || undefined;
 }
 
@@ -770,9 +831,28 @@ export function parseQuickVoiceEntry(
   const normalized = normalizeText(transcript.trim());
   if (!normalized) return null;
 
-  const noteInstruction = findVoiceNoteInstruction(normalized);
-  const platformMatch = findPlatformMatch(normalized, settings);
   const platformDefinitions = settings.platforms.map((platform) => ({ platformId: platform.id, name: platform.name }));
+  const noteInstruction = findVoiceNoteInstruction(normalized);
+  const clearRemainder = noteInstruction.clearRange ? removeRanges(normalized, [noteInstruction.clearRange]) : '';
+  const clearRemainderPlatformSpans = platformMentionRanges(clearRemainder, platformDefinitions);
+  const clearRemainderHasTaggedField = [AMOUNT_TAG, TIP_TAG, KM_TAG].some((tag) => new RegExp(tag.source, 'i').test(clearRemainder));
+  const clearRemainderHasCommand = VOICE_FIELD_CORRECTION_PATTERN.test(clearRemainder)
+    || VOICE_CORRECTION_CONTEXT_PATTERN.test(clearRemainder)
+    || VOICE_MOVEMENT_ACTION_PATTERN.test(clearRemainder)
+    || /\b(?:selecciona|seleccionar|elige|usa|usar)\b/.test(clearRemainder);
+  const clearRemainderHasPaymentInstruction = /\b(?:pago|pagos|forma|formas|metodo|metodos|medio|medios)\b/.test(clearRemainder)
+    && Boolean(findPaymentMethod(clearRemainder, settings, undefined, clearRemainderPlatformSpans));
+  const clearRemainderHasNumber = noteInstruction.clear
+    && collectNumberCandidates(clearRemainder, clearRemainderPlatformSpans, settings.country).length > 0;
+  const hasClearCompanionData = clearRemainderHasCommand
+    || clearRemainderHasTaggedField
+    || clearRemainderHasPaymentInstruction
+    || clearRemainderHasNumber;
+  const noteClearOnly = noteInstruction.clear && !hasClearCompanionData;
+  const possiblePlatformMatch = noteClearOnly ? undefined : findPlatformMatch(normalized, settings);
+  const platformMatch = possiblePlatformMatch && !(noteInstruction.clearRange && rangesOverlap(possiblePlatformMatch, noteInstruction.clearRange))
+    ? possiblePlatformMatch
+    : undefined;
   const platformSpans = platformMentionRanges(normalized, platformDefinitions);
   if (platformMatch && !platformSpans.some((span) => span.start === platformMatch.start && span.end === platformMatch.end)) {
     platformSpans.push({ start: platformMatch.start, end: platformMatch.end });
@@ -781,6 +861,7 @@ export function parseQuickVoiceEntry(
     ...platformSpans,
     ...(platformMatch ? [platformMatch] : []),
     ...(noteInstruction.body ? [noteInstruction.body] : []),
+    ...(noteInstruction.clearRange ? [noteInstruction.clearRange] : []),
   ];
   const numberCandidates = collectNumberCandidates(normalized, numberExclusions, settings.country);
   const allParts = numberCandidates.flatMap((candidate) => candidate.operands);
@@ -843,26 +924,31 @@ export function parseQuickVoiceEntry(
   const km = kmPart?.value !== undefined && kmPart.value >= 0 && kmPart.value <= MAX_KILOMETERS
     ? kmPart.value
     : undefined;
-  const paymentMatch = findPaymentMethod(normalized, settings, platformMatch);
+  const paymentMatch = noteClearOnly
+    ? undefined
+    : findPaymentMethod(normalized, settings, platformMatch, noteInstruction.clearRange ? [noteInstruction.clearRange] : []);
   const movementIntentText = removeRanges(normalized, [
     ...(platformMatch ? [platformMatch] : []),
     ...(paymentMatch ? [paymentMatch] : []),
+    ...(noteInstruction.clearRange ? [noteInstruction.clearRange] : []),
   ]);
-  const isExpense = EXPENSE_TERMS.test(movementIntentText);
-  const isIncome = !isExpense && (INCOME_TERMS.test(movementIntentText) || Boolean(tipPart));
+  const hasIndependentEntryData = amount !== undefined || Boolean(platformMatch) || tip !== undefined || km !== undefined || Boolean(paymentMatch);
+  const hasIndependentIntent = !noteInstruction.clear || hasIndependentEntryData || hasClearCompanionData;
+  const isExpense = hasIndependentIntent && EXPENSE_TERMS.test(movementIntentText);
+  const isIncome = hasIndependentIntent && !isExpense && (INCOME_TERMS.test(movementIntentText) || Boolean(tipPart));
   const type: MovementType = isExpense ? 'expense' : isIncome ? 'income' : fallbackType;
-  const encomienda = type === 'income' && /\b(?:encomienda|envio|entrega|mensajeria|paquete|delivery)\b/.test(movementIntentText);
+  const encomienda = hasIndependentIntent && type === 'income' && /\b(?:encomienda|envio|entrega|mensajeria|paquete|delivery)\b/.test(movementIntentText);
   let category: string | undefined;
-  if (type === 'expense') {
+  if (hasIndependentIntent && type === 'expense') {
     if (/\b(?:gasolinas?|combustibles?|gas|naftas?|tanqueos?|tanquee|repostajes?)\b/.test(movementIntentText)) category = 'Combustible';
     else if (/\b(?:peajes?|tolls?|estacionamientos?|parqueaderos?|parkings?)\b/.test(movementIntentText)) category = 'Peaje';
     else if (/\b(?:comidas?|almuerzos?|desayunos?|cenas?|mercados?|alimentacion)\b/.test(movementIntentText)) category = 'Alimentación';
     else if (/\b(?:mantenimientos?|aceites?|repuestos?|llantas?|talleres?)\b/.test(movementIntentText)) category = 'Mantenimiento';
-    else category = 'Otro';
+    else if (isExpense || (!noteInstruction.clear && !noteInstruction.explicit && !VOICE_CORRECTION_CONTEXT_PATTERN.test(normalized))) category = 'Otro';
   }
 
   const note = buildNote(normalized, numberCandidates, noteInstruction, platformSpans, paymentMatch);
-  const clearNote = noteInstruction.clear || (noteInstruction.explicit && !note);
+  const clearNote = noteInstruction.clear || (noteInstruction.explicit && !note && !noteInstruction.commandContext);
   if (amount === undefined && !platformMatch && !category && !tip && !km && !encomienda && !paymentMatch && !note && !clearNote) return null;
 
   return {
@@ -879,6 +965,51 @@ export function parseQuickVoiceEntry(
     paymentMethod: paymentMatch?.id,
     calculation,
   };
+}
+
+export interface QuickVoiceTranscriptCandidate {
+  transcript: string;
+  confidence?: number;
+  isFinal?: boolean;
+}
+
+export function chooseQuickVoiceTranscript(
+  candidates: QuickVoiceTranscriptCandidate[],
+  settings: UserSettings,
+  fallbackPlatformId: string,
+  fallbackType: MovementType = 'income',
+) {
+  let selected = '';
+  let selectedScore = Number.NEGATIVE_INFINITY;
+  candidates.forEach((candidate) => {
+    const transcript = candidate.transcript.trim();
+    if (!transcript) return;
+    const parsed = parseQuickVoiceEntry(transcript, settings, fallbackPlatformId, fallbackType);
+    const recognizedFields = parsed
+      ? [
+        parsed.amount !== undefined ? 4 : 0,
+        parsed.platformId ? 4 : 0,
+        parsed.platformChoices?.length ? 3 : 0,
+        parsed.clearNote ? 4 : 0,
+        parsed.category ? 2 : 0,
+        parsed.tip !== undefined ? 2 : 0,
+        parsed.km !== undefined ? 2 : 0,
+        parsed.paymentMethod ? 2 : 0,
+        parsed.encomienda ? 1 : 0,
+        parsed.note ? 1 : 0,
+      ].reduce((score, fieldScore) => score + fieldScore, 0)
+      : -4;
+    const confidence = Number.isFinite(candidate.confidence)
+      ? Math.max(0, Math.min(1, candidate.confidence || 0)) * 0.2
+      : 0;
+    const finality = candidate.isFinal ? 0.15 : 0;
+    const score = recognizedFields + confidence + finality;
+    if (score > selectedScore) {
+      selected = transcript;
+      selectedScore = score;
+    }
+  });
+  return selected;
 }
 
 const VOICE_MONTHS = new Map<string, number>([
