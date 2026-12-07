@@ -50,7 +50,7 @@ const NUMBER_WORDS: Record<string, number> = {
 };
 
 const GENERIC_PLATFORM_WORDS = new Set(['moto', 'motos', 'rides', 'ride', 'delivery', 'eats', 'food', 'linea', 'local', 'urbano', 'urbanos']);
-const EXPENSE_TERMS = /\b(?:gasto|gastos|gaste|gastado|pague|pagar|pagaste|compre|comprar|compra|costo|gas|gasolina|combustible|peaje|mantenimiento|aceite|repuesto|comida|almuerzo|alimentacion|estacionamiento|taller)\b/;
+const EXPENSE_TERMS = /\b(?:gasto|gastos|gaste|gastado|me\s+gaste|se\s+me\s+(?:fueron|fue)|pague|pagar|pagaste|compre|comprar|compra|costo|gas|gasolina|combustible|peaje|mantenimiento|aceite|repuesto|comida|almuerzo|alimentacion|estacionamiento|taller)\b/;
 const INCOME_TERMS = /\b(?:ingreso|ingresos|ingrese|ingresa|cobre|cobro|cobrado|recibi|recibo|gane|ganancia|servicio|servicios|viaje|carrera|encomienda|envio|delivery)\b/;
 const TIP_TAG = /\b(?:propina|tip)\b/g;
 const KM_TAG = /\b(?:km|kms|kilometro|kilometros)\b/g;
@@ -379,7 +379,7 @@ function buildNote(text: string, candidates: NumberCandidate[], platformSpan?: T
     ...(paymentSpan ? [paymentSpan] : []),
   ]);
   note = note
-    .replace(/\b(?:por favor|registra|registrar|registre|anota|anotar|agrega|agregar|apunta|apuntar|monto|ingreso|ingresos|gasto|gastos|gaste|gastado|pague|pagar|pago|compre|comprar|compra|servicio|servicios|en|de|del|la|el|para|con|mas|menos|por|entre|dividido|multiplicado|veces|efectivo|transferencia|transfer|cash|pago|movil|encomienda|envio|delivery|propina|tip|km|kms|kilometro|kilometros|calcula|calcular|pesos?|bolivares?|soles?|dolares?|usd|cop|pen|ves|bs)\b/g, ' ')
+    .replace(/\b(?:por favor|registra|registrar|registre|anota|anotar|agrega|agregar|apunta|apuntar|monto|ingreso|ingresos|gasto|gastos|gaste|gastado|me\s+gaste|se\s+me\s+(?:fueron|fue)|pague|pagar|pago|compre|comprar|compra|servicio|servicios|en|de|del|la|el|para|con|mas|menos|por|entre|dividido|multiplicado|veces|efectivo|transferencia|transfer|cash|pago|movil|encomienda|envio|delivery|propina|tip|km|kms|kilometro|kilometros|calcula|calcular|pesos?|bolivares?|soles?|dolares?|usd|cop|pen|ves|bs|zelle|binance|zinli|nequi|daviplata|transfiya|breb|yape|plin|tarjeta|pos|recorri|recorrer|recorrido|recorrio|maneje|manejar|conduje|conducir)\b/g, ' ')
     .replace(/\b(?:gasolina|combustible|gas|peaje|toll|estacionamiento|comida|almuerzo|alimentacion|mantenimiento|aceite|repuesto|taller|otro)\b/g, ' ')
     .replace(/[^a-z0-9\s'-]/g, ' ')
     .replace(/\s+/g, ' ')
